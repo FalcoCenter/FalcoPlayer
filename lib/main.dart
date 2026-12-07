@@ -224,7 +224,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
         initialIndex: startIndex,
         initialPosition: Duration.zero,
       );
-      await _player.play();
+      unawaited(_player.play());
       if (mounted) setState(() {});
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
@@ -505,7 +505,6 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
           SnackBar(content: Text('تمت إضافة ${valid.length} ملف صوتي إلى قائمة التشغيل')),
         );
       }
-      await _player.play();
     } catch (e) {
       if (mounted) {
         setState(() => _error = e.toString());
