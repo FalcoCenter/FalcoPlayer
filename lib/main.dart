@@ -724,7 +724,9 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
           const SizedBox(height: 4),
           Text(
             _tracks.isEmpty
-                ? 'Your personal library, ready when you are.'
+                ? (_libraryTracks.isEmpty
+                    ? 'Your personal library, ready when you are.'
+                    : '${_libraryTracks.length} songs in your library')
                 : '${_tracks.length} tracks in your queue',
             textAlign: TextAlign.center,
             style: const TextStyle(color: muted, fontSize: 11),
