@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
+import 'package:on_audio_query/on_audio_query.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -48,9 +50,15 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
   _FalcoPalette _palette = _FalcoPalette.royal;
   Color get gold => _palette.accent;
 
-  final AudioPlayer _player = AudioPlayer();
-  final List<PlatformFile> _tracks = [];
+  final OnAudioQuery _audioQuery = OnAudioQuery();
+  late final AndroidEqualizer _equalizer = AndroidEqualizer();
+  late final AudioPlayer _player = AudioPlayer(
+    audioPipeline: AudioPipeline(androidAudioEffects: [_equalizer]),
+  );
+  final List<_FalcoTrack> _tracks = [];
+  final List<_FalcoTrack> _libraryTracks = [];
   bool _loadingFiles = false;
+  bool _libraryLoading = false;
   bool _shuffle = false;
   LoopMode _loopMode = LoopMode.off;
   String? _error;
@@ -108,6 +116,9 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadDeviceLibrary(requestPermission: true);
+    });
     _player.shuffleModeEnabledStream.listen((value) {
       if (mounted) setState(() => _shuffle = value);
     });
@@ -133,6 +144,339 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
     return dot > 0 ? name.substring(0, dot) : name;
   }
 
+
+  String _titleFor(_FalcoTrack file) => file.title;
+
+  AudioSource _sourceFor(_FalcoTrack track) => AudioSource.file(
+        track.path,
+        tag: MediaItem(
+          id: track.path,
+          title: track.title,
+          album: 'FALCO PLAYER',
+          artist: track.artist.isEmpty ? 'Local music' : track.artist,
+        ),
+      );
+
+  Future<void> _loadDeviceLibrary({bool requestPermission = false}) async {
+    if (_libraryLoading) return;
+    setState(() => _libraryLoading = true);
+    try {
+      final allowed = requestPermission
+          ? await _audioQuery.checkAndRequest()
+          : await _audioQuery.permissionsStatus();
+      if (!allowed) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('اسمح للتطبيق بالوصول إلى ملفات الصوت لعرض مكتبتك.')),
+          );
+        }
+        return;
+      }
+      final songs = await _audioQuery.querySongs(
+        sortType: SongSortType.TITLE,
+        orderType: OrderType.ASC_OR_SMALLER,
+      );
+      final found = songs
+          .where((song) => song.data.isNotEmpty && (song.isMusic ?? true))
+          .map((song) => _FalcoTrack(
+                path: song.data,
+                title: song.title.trim().isEmpty ? song.displayNameWOExt : song.title,
+                artist: song.artist ?? '',
+              ))
+          .toList();
+      if (!mounted) return;
+      setState(() {
+        _libraryTracks
+          ..clear()
+          ..addAll(found);
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر قراءة مكتبة الهاتف: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _libraryLoading = false);
+    }
+  }
+
+  Map<String, List<_FalcoTrack>> _folderGroups() {
+    final folders = <String, List<_FalcoTrack>>{};
+    for (final track in _libraryTracks) {
+      final folder = File(track.path).parent.path;
+      folders.putIfAbsent(folder, () => <_FalcoTrack>[]).add(track);
+    }
+    return folders;
+  }
+
+  Future<void> _playTracks(List<_FalcoTrack> tracks, {int startIndex = 0}) async {
+    if (tracks.isEmpty) return;
+    try {
+      setState(() {
+        _tracks
+          ..clear()
+          ..addAll(tracks);
+        _error = null;
+      });
+      await _player.setAudioSources(
+        tracks.map(_sourceFor).toList(),
+        initialIndex: startIndex,
+        initialPosition: Duration.zero,
+      );
+      await _player.play();
+      if (mounted) setState(() {});
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    }
+  }
+
+  void _showLibrary() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF11100E),
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.of(sheetContext).size.height * .72,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(children: [
+                  Expanded(child: Text('MUSIC LIBRARY  •  ${libraryTracks.length} TRACKS',
+                    style: TextStyle(color: gold, fontWeight: FontWeight.w800, letterSpacing: 1.2))),
+                  IconButton(onPressed: _loadDeviceLibrary, icon: Icon(Icons.refresh, color: gold)),
+                  TextButton(onPressed: _libraryTracks.isEmpty ? null : () {
+                    Navigator.pop(sheetContext);
+                    _playTracks(_libraryTracks);
+                  }, child: Text('PLAY ALL', style: TextStyle(color: gold))),
+                ]),
+              ),
+              const Divider(color: Color(0xFF39342B), height: 1),
+              Expanded(
+                child: _libraryLoading
+                    ? Center(child: CircularProgressIndicator(color: gold))
+                    : ListView.builder(
+                        itemCount: _libraryTracks.length,
+                        itemBuilder: (context, index) {
+                          final track = _libraryTracks[index];
+                          return ListTile(
+                            leading: Icon(Icons.music_note, color: gold),
+                            title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            subtitle: Text(track.artist.isEmpty ? File(track.path).parent.path : track.artist,
+                              maxLines: 1, overflow: TextOverflow.ellipsis),
+                            onTap: () {
+                              Navigator.pop(sheetContext);
+                              _playTracks([track]);
+                            },
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showFolders() {
+    final folders = _folderGroups();
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF11100E),
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.of(sheetContext).size.height * .72,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(children: [
+                  Expanded(child: Text('BROWSE FOLDERS  •  ${folders.length} FOLDERS',
+                    style: TextStyle(color: gold, fontWeight: FontWeight.w800, letterSpacing: 1.2))),
+                  IconButton(onPressed: _loadDeviceLibrary, icon: Icon(Icons.refresh, color: gold)),
+                ]),
+              ),
+              const Divider(color: Color(0xFF39342B), height: 1),
+              Expanded(
+                child: folders.isEmpty
+                    ? Center(child: Text(_libraryLoading ? 'Scanning music...' : 'No music folders found',
+                        style: const TextStyle(color: muted)))
+                    : ListView(
+                        children: folders.entries.map((entry) {
+                          final folderName = entry.key.split(Platform.pathSeparator).last;
+                          return ListTile(
+                            leading: Icon(Icons.folder_rounded, color: gold),
+                            title: Text(folderName.isEmpty ? entry.key : folderName,
+                              maxLines: 1, overflow: TextOverflow.ellipsis),
+                            subtitle: Text('${entry.value.length} tracks',
+                              style: const TextStyle(color: muted)),
+                            trailing: Icon(Icons.chevron_right, color: gold),
+                            onTap: () {
+                              Navigator.pop(sheetContext);
+                              _showFolderContents(entry.key, entry.value);
+                            },
+                          );
+                        }).toList(),
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showFolderContents(String folder, List<_FalcoTrack> tracks) {
+    final folderName = folder.split(Platform.pathSeparator).last;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF11100E),
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.of(sheetContext).size.height * .72,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(children: [
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(folderName.isEmpty ? folder : folderName,
+                      style: TextStyle(color: gold, fontWeight: FontWeight.w800)),
+                    Text('${tracks.length} tracks', style: const TextStyle(color: muted, fontSize: 11)),
+                  ])),
+                  TextButton(onPressed: () {
+                    Navigator.pop(sheetContext);
+                    _playTracks(tracks);
+                  }, child: Text('PLAY ALL', style: TextStyle(color: gold))),
+                ]),
+              ),
+              const Divider(color: Color(0xFF39342B), height: 1),
+              Expanded(
+                child: ListView.builder(
+                  itemCount: tracks.length,
+                  itemBuilder: (context, index) {
+                    final track = tracks[index];
+                    return ListTile(
+                      leading: Icon(Icons.music_note, color: gold),
+                      title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      subtitle: Text(track.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      onTap: () {
+                        Navigator.pop(sheetContext);
+                        _playTracks([track]);
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showEqualizer() async {
+    if (_player.audioSource == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('شغّل أغنية أولاً لتفعيل معادل الصوت.')),
+      );
+      return;
+    }
+    try {
+      final params = await _equalizer.parameters;
+      await _equalizer.setEnabled(true);
+      if (!mounted) return;
+      showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: const Color(0xFF11100E),
+        isScrollControlled: true,
+        builder: (sheetContext) => StatefulBuilder(
+          builder: (context, setSheetState) => SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 18, 18, 24),
+              child: SizedBox(
+                height: MediaQuery.of(context).size.height * .62,
+                child: Column(
+                  children: [
+                    Row(children: [
+                      Expanded(child: Text('FALCO EQUALIZER',
+                        style: TextStyle(color: gold, fontWeight: FontWeight.w800, letterSpacing: 2))),
+                      Switch(
+                        value: _equalizer.enabled,
+                        activeColor: gold,
+                        onChanged: (value) async {
+                          await _equalizer.setEnabled(value);
+                          setSheetState(() {});
+                        },
+                      ),
+                    ]),
+                    Text('Adjust each frequency band to shape your sound',
+                      style: const TextStyle(color: muted, fontSize: 11)),
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: params.bands.map((band) => Expanded(
+                          child: Column(
+                            children: [
+                              Expanded(
+                                child: RotatedBox(
+                                  quarterTurns: 3,
+                                  child: Slider(
+                                    min: params.minDecibels,
+                                    max: params.maxDecibels,
+                                    value: band.gain.clamp(params.minDecibels, params.maxDecibels),
+                                    activeColor: gold,
+                                    inactiveColor: const Color(0xFF51452F),
+                                    onChanged: (value) async {
+                                      await band.setGain(value);
+                                      setSheetState(() {});
+                                    },
+                                  ),
+                                ),
+                              ),
+                              Text(band.centerFrequency >= 1000
+                                  ? '${(band.centerFrequency / 1000).toStringAsFixed(1)}k'
+                                  : band.centerFrequency.round().toString(),
+                                style: const TextStyle(color: muted, fontSize: 9)),
+                              Text(band.gain.toStringAsFixed(1),
+                                style: TextStyle(color: gold, fontSize: 9)),
+                            ],
+                          ),
+                        )).toList(),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: () async {
+                        for (final band in params.bands) {
+                          await band.setGain(0);
+                        }
+                        setSheetState(() {});
+                      },
+                      icon: Icon(Icons.restart_alt, color: gold),
+                      label: Text('RESET EQUALIZER', style: TextStyle(color: gold)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر تهيئة معادل الصوت: $e')),
+        );
+      }
+    }
+  }
+
   Future<void> _chooseMusic() async {
     if (_loadingFiles) return;
     setState(() {
@@ -142,37 +486,19 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
     try {
       final result = await FilePicker.pickFiles(type: FileType.audio);
       if (result.isEmpty) return;
-
-      final valid = result.where((file) => file.path != null).toList();
+      final valid = result.where((file) => file.path != null)
+          .map((file) {
+            final dot = file.name.lastIndexOf('.');
+            return _FalcoTrack(
+              path: file.path!,
+              title: dot > 0 ? file.name.substring(0, dot) : file.name,
+              artist: '',
+            );
+          }).toList();
       if (valid.isEmpty) {
         throw Exception('لم أستطع الوصول إلى مسارات الملفات المختارة.');
       }
-
-      _tracks
-        ..clear()
-        ..addAll(valid);
-
-      final sources = <AudioSource>[];
-      for (var i = 0; i < valid.length; i++) {
-        final file = valid[i];
-        sources.add(
-          AudioSource.file(
-            file.path!,
-            tag: MediaItem(
-              id: file.path!,
-              title: _titleFor(file),
-              album: 'FALCO PLAYER',
-              artist: 'Local music',
-            ),
-          ),
-        );
-      }
-
-      await _player.setAudioSources(
-        sources,
-        initialIndex: 0,
-        initialPosition: Duration.zero,
-      );
+      await _playTracks(valid);
       if (mounted) {
         setState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
@@ -271,7 +597,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    subtitle: Text(_tracks[index].name,
+                    subtitle: Text(_tracks[index].artist,
                         maxLines: 1, overflow: TextOverflow.ellipsis),
                     onTap: () {
                       _player.seek(Duration.zero, index: index);
@@ -570,6 +896,31 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
               ),
             ],
           ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(child: OutlinedButton.icon(
+                onPressed: _libraryLoading ? null : _showLibrary,
+                icon: const Icon(Icons.library_music, size: 15),
+                label: const Text('LIBRARY'),
+                style: _goldButtonStyle(),
+              )),
+              const SizedBox(width: 6),
+              Expanded(child: OutlinedButton.icon(
+                onPressed: _libraryLoading ? null : _showFolders,
+                icon: const Icon(Icons.folder_open, size: 15),
+                label: const Text('FOLDERS'),
+                style: _goldButtonStyle(),
+              )),
+              const SizedBox(width: 6),
+              Expanded(child: OutlinedButton.icon(
+                onPressed: _showEqualizer,
+                icon: const Icon(Icons.equalizer, size: 15),
+                label: const Text('EQUALIZER'),
+                style: _goldButtonStyle(),
+              )),
+            ],
+          ),
           if (_error != null) ...[
             const SizedBox(height: 5),
             Text(
@@ -715,4 +1066,16 @@ class _FalcoPalette {
   static const white = _FalcoPalette('أبيض', Color(0xFFF4F4F4), Color(0xFF202020));
   static const gold = _FalcoPalette('ذهبي', Color(0xFFFFD36A), Color(0xFF241A08));
   static const red = _FalcoPalette('أحمر', Color(0xFFFF5A5A), Color(0xFF240909));
+}
+
+
+class _FalcoTrack {
+  const _FalcoTrack({
+    required this.path,
+    required this.title,
+    required this.artist,
+  });
+  final String path;
+  final String title;
+  final String artist;
 }
