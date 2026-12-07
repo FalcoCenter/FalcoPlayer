@@ -35,6 +35,9 @@ jobs:
         with:
           channel: stable
 
+      - name: Configure Flutter web platform
+        run: flutter create . --platforms web
+
       - name: Install dependencies
         run: flutter pub get
 
