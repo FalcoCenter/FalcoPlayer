@@ -1,7 +1,7 @@
 name: falco_player
-description: FALCO PLAYER V2 - premium music player
+description: FALCO PLAYER V2 - premium offline music player
 publish_to: "none"
-version: 2.0.0+1
+version: 2.0.0+2
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -17,3 +17,7 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/images/player_screen.png
+    - assets/images/falco_artwork.png
+    - assets/images/falco_logo.png
