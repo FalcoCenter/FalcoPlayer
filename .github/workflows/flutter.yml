@@ -17,6 +17,8 @@ jobs:
           channel: stable
       - name: Generate Android platform project
         run: flutter create --platforms=android --org com.falcocenter .
+      - name: Remove generated sample test
+        run: rm -f test/widget_test.dart
       - name: Install dependencies
         run: flutter pub get
       - name: Analyze
