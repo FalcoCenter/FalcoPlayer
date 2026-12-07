@@ -1,25 +1,26 @@
 # FALCO PLAYER V2
 
-A clean Flutter rebuild of FALCO PLAYER.
+A clean, Android-first Flutter rebuild of FALCO PLAYER.
 
-## Current phase
-- Fresh Flutter application structure.
-- Black-and-gold visual foundation.
-- Web build verification through GitHub Actions.
-- No audio engine or legacy application code is included yet.
+## Project direction
+- Target platform: **Android APK**.
+- No website or web deployment is part of this project.
+- Fresh Flutter application foundation with the black-and-gold FALCO identity.
+- Android release APK is built and uploaded by GitHub Actions.
 
 ## Visual assets
-The three original user-provided images will be added as local assets after they are supplied as downloadable image files:
+The three original user-provided images are the approved assets:
 1. Full player-screen reference.
-2. Clean royal falcon artwork.
+2. Royal falcon artwork.
 3. Standalone FALCO PLAYER logo.
 
-No substitute or generated artwork is used.
+They must be added as original local assets; do not substitute generated or searched artwork.
 
-## Build
+## Android build
 ```bash
+flutter create --platforms=android --org com.falcocenter .
 flutter pub get
-flutter build web --release
+flutter build apk --release
 ```
 
-The workflow builds the web app and uploads the build artifact. It does not publish to GitHub Pages automatically; deployment follows visual review and approval.
+GitHub Actions builds `app-release.apk` and stores it as a workflow artifact for testing. No web deployment is configured.
