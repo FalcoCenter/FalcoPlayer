@@ -67,6 +67,21 @@ jobs:
           else:
               print(f"Plugin namespace already configured in {gradle}")
 
+          # Align the legacy plugin compile SDK with current AndroidX dependencies (API 34+).
+          source = gradle.read_text()
+          if re.search(r"\\bcompileSdkVersion\\s+\\d+", source):
+              source = re.sub(r"\\bcompileSdkVersion\\s+\\d+", "compileSdkVersion 35", source, count=1)
+          elif re.search(r"\\bcompileSdk\\s*=\\s*\\d+", source):
+              source = re.sub(r"\\bcompileSdk\\s*=\\s*\\d+", "compileSdk = 35", source, count=1)
+          elif re.search(r"\\bcompileSdk\\s+\\d+", source):
+              source = re.sub(r"\\bcompileSdk\\s+\\d+", "compileSdk 35", source, count=1)
+          else:
+              source, count = re.subn(r"(android\\s*\\{)", r"\\1\\n    compileSdkVersion 35", source, count=1)
+              if count != 1:
+                  raise SystemExit("Could not configure compileSdk 35 in plugin build file")
+          gradle.write_text(source)
+          print(f"Configured {gradle} compileSdk to API 35")
+
           # Match the plugin's Kotlin bytecode target to the app's Java 11 target.
           source = gradle.read_text()
           if gradle.suffix == ".kts":
