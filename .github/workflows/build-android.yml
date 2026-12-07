@@ -66,6 +66,29 @@ jobs:
               print(f"Added namespace {package_name} to {gradle}")
           else:
               print(f"Plugin namespace already configured in {gradle}")
+
+          # Match the plugin's Kotlin bytecode target to the app's Java 11 target.
+          source = gradle.read_text()
+          if gradle.suffix == ".kts":
+              kotlin_block = '    kotlinOptions { jvmTarget = "11" }\\n'
+              replacement = 'kotlinOptions\\s*\\{[^}]*\\}'
+              if re.search(replacement, source):
+                  source = re.sub(replacement, 'kotlinOptions { jvmTarget = "11" }', source, count=1)
+              else:
+                  source, count = re.subn(r"(android\\s*\\{)", r"\\1\\n" + kotlin_block, source, count=1)
+                  if count != 1:
+                      raise SystemExit("Could not configure Kotlin JVM target in plugin build file")
+          else:
+              kotlin_block = "    kotlinOptions { jvmTarget = '11' }\\n"
+              replacement = r"kotlinOptions\\s*\\{[^}]*\\}"
+              if re.search(replacement, source):
+                  source = re.sub(replacement, "kotlinOptions { jvmTarget = '11' }", source, count=1)
+              else:
+                  source, count = re.subn(r"(android\\s*\\{)", r"\\1\\n" + kotlin_block, source, count=1)
+                  if count != 1:
+                      raise SystemExit("Could not configure Kotlin JVM target in plugin build file")
+          gradle.write_text(source)
+          print(f"Configured {gradle} Kotlin JVM target to 11")
           PY
 
       - name: Generate Falco launcher icon
