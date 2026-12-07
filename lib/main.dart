@@ -1,399 +1,320 @@
 import 'package:flutter/material.dart';
 
-void main() {
-  runApp(const FalcoPlayerApp());
-}
+void main() => runApp(const FalcoPlayerApp());
 
 class FalcoPlayerApp extends StatelessWidget {
   const FalcoPlayerApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'FALCO PLAYER',
-      debugShowCheckedModeBanner: false,
-      theme: FalcoTheme.dark,
-      home: const PlayerHomePage(),
-    );
-  }
-}
-
-class FalcoTheme {
-  static const gold = Color(0xFFD6AD55);
-  static const deepGold = Color(0xFF8E6A2B);
-  static const background = Color(0xFF080808);
-  static const panel = Color(0xFF121212);
-  static const muted = Color(0xFF85817A);
-
-  static ThemeData get dark => ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: background,
-        colorScheme: const ColorScheme.dark(
-          primary: gold,
-          secondary: deepGold,
-          surface: panel,
+  Widget build(BuildContext context) => MaterialApp(
+        title: 'FALCO PLAYER',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          brightness: Brightness.dark,
+          scaffoldBackgroundColor: const Color(0xFF070707),
+          colorScheme: const ColorScheme.dark(
+            primary: Color(0xFFD7B15E),
+            secondary: Color(0xFF9B7535),
+            surface: Color(0xFF11100E),
+          ),
+          useMaterial3: true,
         ),
-        fontFamily: 'Roboto',
-        useMaterial3: true,
+        home: const PlayerHomePage(),
       );
 }
 
 class PlayerHomePage extends StatelessWidget {
   const PlayerHomePage({super.key});
 
+  static const gold = Color(0xFFD7B15E);
+  static const muted = Color(0xFF9B9589);
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 760;
-            return Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1120),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: wide ? 36 : 20,
-                    vertical: wide ? 28 : 18,
-                  ),
-                  child: Column(
-                    children: [
-                      const _TopBar(),
-                      const SizedBox(height: 28),
-                      Expanded(
-                        child: wide
-                            ? const Row(
-                                children: [
-                                  Expanded(flex: 5, child: _ArtworkStage()),
-                                  SizedBox(width: 32),
-                                  Expanded(flex: 4, child: _PlayerPanel()),
-                                ],
-                              )
-                            : const Column(
-                                children: [
-                                  Expanded(flex: 6, child: _ArtworkStage()),
-                                  SizedBox(height: 20),
-                                  Expanded(flex: 5, child: _PlayerPanel()),
-                                ],
-                              ),
-                      ),
-                      const SizedBox(height: 18),
-                      const _Footer(),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class _TopBar extends StatelessWidget {
-  const _TopBar();
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            border: Border.all(color: FalcoTheme.gold, width: 1.2),
-            shape: BoxShape.circle,
-          ),
-          child: const Icon(Icons.graphic_eq, color: FalcoTheme.gold, size: 22),
-        ),
-        const SizedBox(width: 13),
-        const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'FALCO PLAYER',
-              style: TextStyle(
-                color: FalcoTheme.gold,
-                fontSize: 17,
-                letterSpacing: 2.4,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            SizedBox(height: 3),
-            Text(
-              'YOUR MUSIC. YOUR CONTROL.',
-              style: TextStyle(
-                color: FalcoTheme.muted,
-                fontSize: 9,
-                letterSpacing: 2.0,
-              ),
-            ),
-          ],
-        ),
-        const Spacer(),
-        IconButton(
-          tooltip: 'Settings',
-          onPressed: () {},
-          icon: const Icon(Icons.settings_outlined, color: FalcoTheme.gold),
-        ),
-      ],
-    );
-  }
-}
-
-class _ArtworkStage extends StatelessWidget {
-  const _ArtworkStage();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: const Color(0xFF0D0C0A),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: FalcoTheme.deepGold.withValues(alpha: .55)),
-        gradient: const RadialGradient(
-          center: Alignment(0, -.25),
-          radius: 1.05,
-          colors: [Color(0xFF292014), Color(0xFF100E0B), Color(0xFF080808)],
-        ),
-      ),
-      child: Stack(
-        alignment: Alignment.center,
+      body: Stack(
+        fit: StackFit.expand,
         children: [
-          Positioned(
-            top: 18,
-            child: Text(
-              'THE ROYAL SOUND',
-              style: TextStyle(
-                color: FalcoTheme.gold.withValues(alpha: .72),
-                letterSpacing: 4,
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
+          Image.asset(
+            'assets/images/falco_artwork.png',
+            fit: BoxFit.cover,
+            alignment: Alignment.topCenter,
+          ),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0x33000000),
+                  Color(0x99000000),
+                  Color(0xF2070707),
+                ],
+                stops: [0, .38, 1],
               ),
             ),
           ),
-          Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                width: 142,
-                height: 142,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: FalcoTheme.gold.withValues(alpha: .65),
-                    width: 1.2,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: FalcoTheme.gold.withValues(alpha: .10),
-                      blurRadius: 38,
-                      spreadRadius: 8,
+          SafeArea(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final compact = constraints.maxHeight < 720;
+                return Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 620),
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        22, compact ? 10 : 18, 22, compact ? 8 : 16,
+                      ),
+                      child: Column(
+                        children: [
+                          const _Header(),
+                          SizedBox(height: compact ? 12 : 22),
+                          Expanded(
+                            child: Column(
+                              children: [
+                                Expanded(
+                                  flex: compact ? 5 : 6,
+                                  child: const _Artwork(),
+                                ),
+                                SizedBox(height: compact ? 12 : 20),
+                                const _PlayerControls(),
+                              ],
+                            ),
+                          ),
+                          SizedBox(height: compact ? 8 : 14),
+                          const Text(
+                            'IMPLEMENTED BY FALCO-CENTER',
+                            style: TextStyle(
+                              color: Color(0xFF81796A),
+                              fontSize: 9,
+                              letterSpacing: 2.1,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.workspace_premium_outlined,
-                  color: FalcoTheme.gold,
-                  size: 76,
-                ),
-              ),
-              const SizedBox(height: 24),
-              const Text(
-                'FALCO',
-                style: TextStyle(
-                  color: Color(0xFFE7C77F),
-                  fontSize: 30,
-                  letterSpacing: 9,
-                  fontWeight: FontWeight.w300,
-                ),
-              ),
-              const SizedBox(height: 7),
-              const Text(
-                'PLAYER',
-                style: TextStyle(
-                  color: Colors.white70,
-                  fontSize: 11,
-                  letterSpacing: 7,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              const SizedBox(height: 22),
-              const Text(
-                'Original artwork will be placed here',
-                style: TextStyle(color: FalcoTheme.muted, fontSize: 10),
-              ),
-            ],
-          ),
-          Positioned(
-            bottom: 18,
-            child: Row(
-              children: [
-                _ornament(),
-                const SizedBox(width: 12),
-                const Text('EST. 2026',
-                    style: TextStyle(
-                        color: FalcoTheme.muted,
-                        fontSize: 9,
-                        letterSpacing: 2)),
-                const SizedBox(width: 12),
-                _ornament(),
-              ],
+                  ),
+                );
+              },
             ),
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _ornament() => Container(
-        width: 32,
-        height: 1,
-        color: FalcoTheme.deepGold.withValues(alpha: .8),
+class _Header extends StatelessWidget {
+  const _Header();
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          Image.asset(
+            'assets/images/falco_logo.png',
+            width: 54,
+            height: 54,
+            fit: BoxFit.contain,
+          ),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'FALCO PLAYER',
+                  style: TextStyle(
+                    color: PlayerHomePage.gold,
+                    fontSize: 17,
+                    letterSpacing: 2.8,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  'YOUR MUSIC. YOUR CONTROL.',
+                  style: TextStyle(
+                    color: Color(0xFFC1B9A9),
+                    fontSize: 9,
+                    letterSpacing: 1.8,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: () {},
+            tooltip: 'Settings',
+            icon: const Icon(Icons.settings_outlined, color: PlayerHomePage.gold),
+          ),
+        ],
       );
 }
 
-class _PlayerPanel extends StatelessWidget {
-  const _PlayerPanel();
+class _Artwork extends StatelessWidget {
+  const _Artwork();
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text(
-          'NOW PLAYING',
-          style: TextStyle(
-            color: FalcoTheme.gold,
-            fontSize: 10,
-            letterSpacing: 3,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(height: 15),
-        const Text(
-          'Select your music',
-          style: TextStyle(
-              color: Colors.white, fontSize: 25, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          'Your personal library, ready when you are.',
-          style: TextStyle(color: FalcoTheme.muted, fontSize: 12),
-        ),
-        const SizedBox(height: 28),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: const LinearProgressIndicator(
-            value: 0,
-            minHeight: 3,
-            backgroundColor: Color(0xFF34302A),
-            valueColor: AlwaysStoppedAnimation(FalcoTheme.gold),
-          ),
-        ),
-        const SizedBox(height: 10),
-        const Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text('0:00',
-                style: TextStyle(color: FalcoTheme.muted, fontSize: 10)),
-            Text('0:00',
-                style: TextStyle(color: FalcoTheme.muted, fontSize: 10)),
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: PlayerHomePage.gold.withValues(alpha: .5)),
+          boxShadow: [
+            BoxShadow(
+              color: PlayerHomePage.gold.withValues(alpha: .12),
+              blurRadius: 30,
+              spreadRadius: 1,
+            ),
           ],
         ),
-        const SizedBox(height: 24),
-        const Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        child: Stack(
+          fit: StackFit.expand,
           children: [
-            Icon(Icons.shuffle, color: FalcoTheme.muted, size: 20),
-            SizedBox(width: 25),
-            Icon(Icons.skip_previous_rounded,
-                color: Colors.white, size: 34),
-            SizedBox(width: 22),
-            _PlayButton(),
-            SizedBox(width: 22),
-            Icon(Icons.skip_next_rounded, color: Colors.white, size: 34),
-            SizedBox(width: 25),
-            Icon(Icons.repeat, color: FalcoTheme.muted, size: 20),
-          ],
-        ),
-        const SizedBox(height: 28),
-        OutlinedButton.icon(
-          onPressed: () {},
-          icon: const Icon(Icons.library_music_outlined, size: 18),
-          label: const Text('CHOOSE MUSIC'),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: FalcoTheme.gold,
-            side: const BorderSide(color: FalcoTheme.deepGold),
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            textStyle: const TextStyle(
-                fontSize: 10, letterSpacing: 2, fontWeight: FontWeight.w700),
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
-        ),
-        const SizedBox(height: 22),
-        const Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.volume_down_rounded,
-                color: FalcoTheme.muted, size: 19),
-            SizedBox(width: 10),
-            Expanded(
-              child: Slider(
-                value: .65,
-                onChanged: null,
-                activeColor: FalcoTheme.gold,
-                inactiveColor: Color(0xFF39342B),
+            Image.asset(
+              'assets/images/falco_artwork.png',
+              fit: BoxFit.cover,
+              alignment: Alignment.topCenter,
+            ),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Colors.transparent, Color(0xAA080706)],
+                ),
               ),
             ),
-            SizedBox(width: 10),
-            Icon(Icons.volume_up_rounded, color: FalcoTheme.muted, size: 19),
+            const Align(
+              alignment: Alignment.bottomCenter,
+              child: Padding(
+                padding: EdgeInsets.only(bottom: 18),
+                child: Text(
+                  'THE ROYAL SOUND',
+                  style: TextStyle(
+                    color: PlayerHomePage.gold,
+                    fontSize: 10,
+                    letterSpacing: 4,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
-      ],
-    );
-  }
+      );
+}
+
+class _PlayerControls extends StatelessWidget {
+  const _PlayerControls();
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'NOW PLAYING',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: PlayerHomePage.gold,
+              fontSize: 10,
+              letterSpacing: 3,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Select your music',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 23,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 5),
+          const Text(
+            'Your personal library, ready when you are.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: PlayerHomePage.muted, fontSize: 11),
+          ),
+          const SizedBox(height: 16),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: const LinearProgressIndicator(
+              value: 0,
+              minHeight: 3,
+              backgroundColor: Color(0xFF39342B),
+              valueColor: AlwaysStoppedAnimation(PlayerHomePage.gold),
+            ),
+          ),
+          const SizedBox(height: 7),
+          const Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('0:00', style: TextStyle(color: PlayerHomePage.muted, fontSize: 10)),
+              Text('0:00', style: TextStyle(color: PlayerHomePage.muted, fontSize: 10)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.shuffle_rounded, color: PlayerHomePage.muted, size: 19),
+              SizedBox(width: 24),
+              Icon(Icons.skip_previous_rounded, color: Colors.white, size: 31),
+              SizedBox(width: 20),
+              _PlayButton(),
+              SizedBox(width: 20),
+              Icon(Icons.skip_next_rounded, color: Colors.white, size: 31),
+              SizedBox(width: 24),
+              Icon(Icons.repeat_rounded, color: PlayerHomePage.muted, size: 19),
+            ],
+          ),
+          const SizedBox(height: 14),
+          OutlinedButton.icon(
+            onPressed: () {},
+            icon: const Icon(Icons.library_music_outlined, size: 18),
+            label: const Text('CHOOSE MUSIC'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: PlayerHomePage.gold,
+              side: const BorderSide(color: Color(0xFF9B7535)),
+              padding: const EdgeInsets.symmetric(vertical: 13),
+              textStyle: const TextStyle(
+                fontSize: 10,
+                letterSpacing: 2,
+                fontWeight: FontWeight.w700,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+        ],
+      );
 }
 
 class _PlayButton extends StatelessWidget {
   const _PlayButton();
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 62,
-      height: 62,
-      decoration: const BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(
-          colors: [Color(0xFFE5C477), Color(0xFF9C742E)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+  Widget build(BuildContext context) => Container(
+        width: 56,
+        height: 56,
+        decoration: const BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: LinearGradient(
+            colors: [Color(0xFFE7CA80), Color(0xFF9C742E)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
         ),
-      ),
-      child: const Icon(Icons.play_arrow_rounded,
-          color: Color(0xFF100D08), size: 38),
-    );
-  }
-}
-
-class _Footer extends StatelessWidget {
-  const _Footer();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Text(
-      'FALCO PLAYER  •  IMPLEMENTED BY FALCO-CENTER',
-      textAlign: TextAlign.center,
-      style: TextStyle(
-        color: Color(0xFF69645B),
-        fontSize: 9,
-        letterSpacing: 1.6,
-      ),
-    );
-  }
+        child: const Icon(
+          Icons.play_arrow_rounded,
+          color: Color(0xFF100D08),
+          size: 36,
+        ),
+      );
 }
