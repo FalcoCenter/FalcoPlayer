@@ -73,8 +73,16 @@ class _FalcoWebLibraryState extends State<FalcoWebLibrary> {
         final bytes = file.bytes;
         if (bytes == null || bytes.isEmpty) continue;
         final extension = (file.extension ?? '').toLowerCase();
-        final mime = file.mimeType ??
-            (extension == 'mp3' ? 'audio/mpeg' : 'audio/${extension.isEmpty ? 'mpeg' : extension}');
+        final mime = switch (extension) {
+          'mp3' => 'audio/mpeg',
+          'm4a' => 'audio/mp4',
+          'wav' => 'audio/wav',
+          'ogg' => 'audio/ogg',
+          'flac' => 'audio/flac',
+          'aac' => 'audio/aac',
+          'opus' => 'audio/opus',
+          _ => 'application/octet-stream',
+        };
         final blob = html.Blob([bytes], mime);
         final url = html.Url.createObjectUrlFromBlob(blob);
         _objectUrls.add(url);
