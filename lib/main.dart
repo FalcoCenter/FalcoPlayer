@@ -1,4 +1,5 @@
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:media_manager/media_manager.dart' as device_media;
@@ -221,7 +222,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ),
         ),
         centerTitle: true,
-        backgroundColor: FalcoPlayerApp.background,
+        backgroundColor: Colors.transparent,
+        elevation: 0,
         actions: [
           IconButton(
             tooltip: 'Add music',
@@ -233,6 +235,36 @@ class _LibraryScreenState extends State<LibraryScreen> {
       body: SafeArea(
         child: Column(
           children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(24),
+                child: SizedBox(
+                  height: 205,
+                  width: double.infinity,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      SvgPicture.asset('assets/images/falco_king.svg', fit: BoxFit.cover),
+                      Align(
+                        alignment: Alignment.topLeft,
+                        child: Container(
+                          margin: const EdgeInsets.all(12),
+                          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withOpacity(.55),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: FalcoPlayerApp.gold.withOpacity(.7)),
+                          ),
+                          child: const Text('FALCO • ROYAL EDITION',
+                            style: TextStyle(color: FalcoPlayerApp.gold, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 1)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               child: Row(children: [
