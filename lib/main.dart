@@ -138,13 +138,6 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
     super.dispose();
   }
 
-  String _titleFor(PlatformFile file) {
-    final name = file.name;
-    final dot = name.lastIndexOf('.');
-    return dot > 0 ? name.substring(0, dot) : name;
-  }
-
-
   String _titleFor(_FalcoTrack file) => file.title;
 
   AudioSource _sourceFor(_FalcoTrack track) => AudioSource.file(
