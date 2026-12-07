@@ -5,7 +5,7 @@ class FalcoAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler 
   final AudioPlayer _player = AudioPlayer();
 
   FalcoAudioHandler() {
-    _player.playbackEventStream.listen(_broadcastState);
+    _player.playbackEventStream.listen((_) => _broadcastState());
     _player.currentIndexStream.listen((index) {
       if (index != null && index >= 0 && index < queue.value.length) {
         mediaItem.add(queue.value[index]);
@@ -37,6 +37,7 @@ class FalcoAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler 
 
   Future<void> toggleShuffle() async {
     await _player.setShuffleModeEnabled(!_player.shuffleModeEnabled);
+    _broadcastState();
   }
 
   Future<void> cycleRepeatMode() async {
@@ -46,9 +47,10 @@ class FalcoAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler 
       LoopMode.one => LoopMode.off,
     };
     await _player.setLoopMode(next);
+    _broadcastState();
   }
 
-  Future<void> _broadcastState(PlaybackEvent event) async {
+  void _broadcastState() {
     final playing = _player.playing;
     playbackState.add(
       PlaybackState(
@@ -71,7 +73,7 @@ class FalcoAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler 
         updatePosition: _player.position,
         bufferedPosition: _player.bufferedPosition,
         speed: _player.speed,
-        queueIndex: event.currentIndex,
+        queueIndex: _player.currentIndex,
       ),
     );
   }
