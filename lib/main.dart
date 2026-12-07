@@ -65,6 +65,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
   final device_media.MediaManager _mediaManager = device_media.MediaManager();
   List<device_media.MediaItem> _libraryTracks = [];
 
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scanLibrary());
+  }
+
   String _trackPath(device_media.MediaItem item) {
     final path = item.path;
     if (path != null && path.isNotEmpty) return path;
