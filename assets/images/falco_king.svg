@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 900">
+<defs>
+ <radialGradient id="bg"><stop stop-color="#242b39"/><stop offset=".62" stop-color="#080a10"/><stop offset="1" stop-color="#020204"/></radialGradient>
+ <linearGradient id="gold" x2="1" y2="1"><stop stop-color="#fff0a8"/><stop offset=".35" stop-color="#f4b632"/><stop offset=".7" stop-color="#9b5708"/><stop offset="1" stop-color="#ffe18a"/></linearGradient>
+ <linearGradient id="feather" x2=".9" y2="1"><stop stop-color="#d9d6cf"/><stop offset=".35" stop-color="#777b82"/><stop offset=".72" stop-color="#252a32"/><stop offset="1" stop-color="#080a0f"/></linearGradient>
+ <linearGradient id="red" x2="1" y2="1"><stop stop-color="#ff3434"/><stop offset="1" stop-color="#65000b"/></linearGradient>
+ <filter id="glow"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<rect width="900" height="900" rx="70" fill="url(#bg)"/>
+<path d="M30 550 Q100 130 450 40 Q780 120 870 550" fill="none" stroke="url(#gold)" stroke-width="7" opacity=".8" filter="url(#glow)"/>
+<path d="M0 710 Q180 500 250 300 M900 700 Q720 480 660 270" fill="none" stroke="url(#red)" stroke-width="26" opacity=".8"/>
+<path d="M175 900 Q205 660 315 585 Q450 525 585 585 Q700 660 730 900Z" fill="#090b12" stroke="url(#gold)" stroke-width="12"/>
+<path d="M275 685 Q450 755 625 680 L705 900 H195Z" fill="#15121a" stroke="#9a6b24" stroke-width="7"/>
+<path d="M350 610 L450 760 L550 610" fill="none" stroke="url(#gold)" stroke-width="13"/>
+<!-- headphones -->
+<path d="M250 410 Q225 115 450 105 Q675 115 650 410" fill="none" stroke="#090b11" stroke-width="72"/>
+<path d="M250 410 Q225 115 450 105 Q675 115 650 410" fill="none" stroke="url(#gold)" stroke-width="12"/>
+<rect x="185" y="350" width="125" height="250" rx="48" fill="#090b12" stroke="url(#gold)" stroke-width="14"/>
+<rect x="590" y="350" width="125" height="250" rx="48" fill="#090b12" stroke="url(#gold)" stroke-width="14"/>
+<circle cx="248" cy="470" r="42" fill="#171a22" stroke="url(#gold)" stroke-width="8"/>
+<circle cx="652" cy="470" r="42" fill="#171a22" stroke="url(#gold)" stroke-width="8"/>
+<path d="M248 430 L228 477 H247 L238 512 L271 462 H250Z M652 430 L632 477 H651 L642 512 L675 462 H654Z" fill="url(#gold)" filter="url(#glow)"/>
+<!-- falcon head -->
+<path d="M300 555 Q245 385 335 245 Q395 155 490 170 Q620 185 650 315 Q678 455 575 605 Q510 675 405 625Z" fill="url(#feather)" stroke="#c18a32" stroke-width="9"/>
+<path d="M315 330 Q390 205 510 220 Q590 245 620 345 Q540 300 485 340 Q405 385 315 330Z" fill="#1a202a"/>
+<path d="M315 370 Q385 300 465 340 Q520 365 590 340 Q565 435 475 455 Q380 450 315 370Z" fill="#090c13"/>
+<!-- eyes -->
+<path d="M330 380 Q390 315 465 375 Q405 435 330 380Z" fill="url(#gold)" stroke="#090909" stroke-width="10"/>
+<path d="M435 375 Q510 315 590 380 Q520 438 435 375Z" fill="url(#gold)" stroke="#090909" stroke-width="10"/>
+<ellipse cx="402" cy="378" rx="19" ry="30" fill="#08090c"/><ellipse cx="518" cy="378" rx="19" ry="30" fill="#08090c"/>
+<circle cx="408" cy="367" r="7" fill="#fff3c2"/><circle cx="524" cy="367" r="7" fill="#fff3c2"/>
+<path d="M322 345 L465 355 M450 355 L600 345" stroke="#08090c" stroke-width="24" stroke-linecap="round"/>
+<!-- beak -->
+<path d="M420 425 Q450 390 480 425 L535 500 Q500 548 450 575 Q400 545 365 500Z" fill="url(#gold)" stroke="#5d350b" stroke-width="9"/>
+<path d="M450 435 L450 555 Q415 535 405 500Z" fill="#11151d"/>
+<path d="M450 435 L450 555 Q485 535 495 500Z" fill="#272d38"/>
+<!-- crown -->
+<path d="M330 230 L300 120 L380 170 L450 65 L520 170 L600 120 L570 230Z" fill="url(#gold)" stroke="#6d3d0b" stroke-width="10"/>
+<path d="M325 220 Q450 265 575 220 L590 270 Q450 315 310 270Z" fill="#171016" stroke="url(#gold)" stroke-width="13"/>
+<circle cx="450" cy="220" r="19" fill="#d61b35" stroke="#ffe39a" stroke-width="7"/>
+<circle cx="370" cy="245" r="11" fill="#167bd6"/><circle cx="530" cy="245" r="11" fill="#167bd6"/>
+<!-- feather highlights -->
+<path d="M345 490 Q370 555 420 590 M555 490 Q530 555 480 590 M365 535 L425 625 M535 535 L475 625" fill="none" stroke="#f2d28b" stroke-width="5" opacity=".5"/>
+<path d="M260 780 L320 740 L360 780 M640 780 L580 740 L540 780" fill="none" stroke="url(#gold)" stroke-width="9"/>
+</svg>
