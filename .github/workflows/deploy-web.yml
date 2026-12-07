@@ -44,6 +44,13 @@ jobs:
       - name: Build browser preview
         run: flutter build web --release --base-href /FalcoPlayer/ -t lib/main_web.dart
 
+      - name: Verify Flutter web entrypoint
+        run: |
+          test -s build/web/index.html
+          grep -q 'flutter_bootstrap.js' build/web/index.html
+          test -s build/web/flutter_bootstrap.js
+          test -s build/web/main.dart.js
+
       - name: Add Pages marker
         run: touch build/web/.nojekyll
 
