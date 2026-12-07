@@ -159,9 +159,19 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Future<void> _playScannedTrack(device_media.MediaItem track) async {
     final path = track.uri;
     if (path.isEmpty) return;
-    await audioHandler.addFiles([MediaItem(
-      id: path.startsWith('content://') || path.startsWith('file://') ? path : Uri.file(path).toString(),
-      title: track.name.replaceAll(RegExp(r'\\.[^.]+
+    await audioHandler.addFiles([
+      MediaItem(
+        id: path.startsWith('content://') || path.startsWith('file://')
+            ? path
+            : Uri.file(path).toString(),
+        title: track.name.replaceAll(RegExp(r'\.[^.]+$'), ''),
+        artist: 'Unknown artist',
+        album: 'Device library',
+        duration: Duration(milliseconds: track.duration),
+      ),
+    ]);
+  }
+
   Future<void> _addMusic() async {
     setState(() {
       _busy = true;
