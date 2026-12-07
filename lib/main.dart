@@ -239,7 +239,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                 child: Row(children: [
                   Expanded(child: Text('MUSIC LIBRARY  •  ${_libraryTracks.length} TRACKS',
                     style: TextStyle(color: gold, fontWeight: FontWeight.w800, letterSpacing: 1.2))),
-                  IconButton(onPressed: _loadDeviceLibrary, icon: Icon(Icons.refresh, color: gold)),
+                  IconButton(onPressed: () => _loadDeviceLibrary(requestPermission: true), icon: Icon(Icons.refresh, color: gold)),
                   TextButton(onPressed: _libraryTracks.isEmpty ? null : () {
                     Navigator.pop(sheetContext);
                     _playTracks(_libraryTracks);
@@ -423,7 +423,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                                   child: Slider(
                                     min: params.minDecibels,
                                     max: params.maxDecibels,
-                                    value: band.gain.clamp(params.minDecibels, params.maxDecibels),
+                                    value: band.gain.clamp(params.minDecibels, params.maxDecibels).toDouble(),
                                     activeColor: gold,
                                     inactiveColor: const Color(0xFF51452F),
                                     onChanged: (value) async {
