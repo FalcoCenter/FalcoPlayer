@@ -140,14 +140,10 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
       _error = null;
     });
     try {
-      final result = await FilePicker.pickFiles(
-        type: FileType.audio,
-        allowMultiple: true,
-        withData: false,
-      );
-      if (result == null || result.files.isEmpty) return;
+      final result = await FilePicker.pickFiles(type: FileType.audio);
+      if (result.isEmpty) return;
 
-      final valid = result.files.where((file) => file.path != null).toList();
+      final valid = result.where((file) => file.path != null).toList();
       if (valid.isEmpty) {
         throw Exception('لم أستطع الوصول إلى مسارات الملفات المختارة.');
       }
@@ -552,7 +548,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                 child: OutlinedButton.icon(
                   onPressed: _loadingFiles ? null : _chooseMusic,
                   icon: _loadingFiles
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 16,
                           height: 16,
                           child: CircularProgressIndicator(
