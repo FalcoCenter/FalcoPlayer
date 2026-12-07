@@ -1,7 +1,7 @@
 name: falco_player
 description: FALCO PLAYER V2 - premium offline music player
 publish_to: "none"
-version: 2.0.0+2
+version: 2.1.0+3
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -9,11 +9,15 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  just_audio: ^0.10.6
+  just_audio_background: ^0.0.1-beta.17
+  file_picker: ^13.5.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.4
 
 flutter:
   uses-material-design: true
@@ -21,3 +25,10 @@ flutter:
     - assets/images/player_screen.png
     - assets/images/falco_artwork.png
     - assets/images/falco_logo.png
+
+flutter_launcher_icons:
+  android: true
+  image_path: assets/images/falco_logo.png
+  adaptive_icon_background: "#050505"
+  adaptive_icon_foreground: assets/images/falco_logo.png
+  adaptive_icon_foreground_inset: 10
