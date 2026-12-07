@@ -54,12 +54,12 @@ jobs:
               raise SystemExit("Cannot infer namespace: package attribute is missing from plugin AndroidManifest.xml")
 
           source = gradle.read_text()
-          if not re.search(r"\\bnamespace\\s*[= ]", source):
+          if not re.search(r"\bnamespace\s*[= ]", source):
               if gradle.suffix == ".kts":
-                  declaration = f'    namespace = "{package_name}"\\n'
+                  declaration = f'    namespace = "{package_name}"\n'
               else:
-                  declaration = f'    namespace "{package_name}"\\n'
-              updated, count = re.subn(r"(android\\s*\\{)", r"\\1\\n" + declaration, source, count=1)
+                  declaration = f'    namespace "{package_name}"\n'
+              updated, count = re.subn(r"(android\s*\{)", r"\1\n" + declaration, source, count=1)
               if count != 1:
                   raise SystemExit("Could not insert Android namespace into plugin build file")
               gradle.write_text(updated)
