@@ -250,7 +250,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                 padding: const EdgeInsets.all(18),
                 child: Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         'PLAY QUEUE',
                         style: TextStyle(
@@ -270,7 +270,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                 child: ListView.builder(
                   itemCount: _tracks.length,
                   itemBuilder: (context, index) => ListTile(
-                    leading: const Icon(Icons.music_note, color: gold),
+                    leading: Icon(Icons.music_note, color: gold),
                     title: Text(
                       _titleFor(_tracks[index]),
                       maxLines: 1,
@@ -370,7 +370,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
+          Text(
             'NOW PLAYING',
             textAlign: TextAlign.center,
             style: TextStyle(
@@ -717,7 +717,7 @@ class _FalcoPalette {
   static const royal = _FalcoPalette('الملكي الأصلي', Color(0xFFD7B15E), Color(0xFF24190D));
   static const black = _FalcoPalette('أسود', Color(0xFFE8E8E8), Color(0xFF090909));
   static const blue = _FalcoPalette('أزرق', Color(0xFF55A6FF), Color(0xFF07172B));
-  static const white = _FalcoPalette('أبيض', Color(0xFF252525), Color(0xFFECECEC));
+  static const white = _FalcoPalette('أبيض', Color(0xFFF4F4F4), Color(0xFF202020));
   static const gold = _FalcoPalette('ذهبي', Color(0xFFFFD36A), Color(0xFF241A08));
   static const red = _FalcoPalette('أحمر', Color(0xFFFF5A5A), Color(0xFF240909));
 }
