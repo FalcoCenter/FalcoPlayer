@@ -42,6 +42,8 @@ jobs:
           if 'xmlns:tools=' not in s:
               s = s.replace('xmlns:android=', 'xmlns:tools="http://schemas.android.com/tools" xmlns:android=', 1)
           permissions = [
+              '<uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>',
+              '<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>',
               '<uses-permission android:name="android.permission.WAKE_LOCK"/>',
               '<uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>',
               '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>',
