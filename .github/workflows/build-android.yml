@@ -65,7 +65,7 @@ jobs:
                   </intent-filter>
               </receiver>
           """
-          if 'com.ryanheise.audioservice.AudioService' not in s:
+          if '<service android:name="com.ryanheise.audioservice.AudioService"' not in s:
               s = s.replace('</application>', service + '\n    </application>')
           p.write_text(s)
           PY
