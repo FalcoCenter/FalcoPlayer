@@ -75,7 +75,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             .map(
               (file) => MediaItem(
                 id: Uri.file(file.path!).toString(),
-                title: file.name.replaceAll(RegExp(r'\.[^.]+, ''),
+                title: file.name.replaceAll(RegExp(r'\.[^.]+$'), ''),
                 artist: 'Unknown artist',
                 album: 'Local files',
               ),
