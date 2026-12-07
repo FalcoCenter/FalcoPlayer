@@ -177,7 +177,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
         orderType: OrderType.ASC_OR_SMALLER,
       );
       final found = songs
-          .where((song) => song.data.isNotEmpty && (song.isMusic ?? true))
+          .where((song) => song.data.isNotEmpty)
           .map((song) => _FalcoTrack(
                 path: song.data,
                 title: song.title.trim().isEmpty ? song.displayNameWOExt : song.title,
@@ -244,7 +244,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Row(children: [
-                  Expanded(child: Text('MUSIC LIBRARY  •  ${libraryTracks.length} TRACKS',
+                  Expanded(child: Text('MUSIC LIBRARY  •  ${_libraryTracks.length} TRACKS',
                     style: TextStyle(color: gold, fontWeight: FontWeight.w800, letterSpacing: 1.2))),
                   IconButton(onPressed: _loadDeviceLibrary, icon: Icon(Icons.refresh, color: gold)),
                   TextButton(onPressed: _libraryTracks.isEmpty ? null : () {
