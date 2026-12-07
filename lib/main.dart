@@ -35,10 +35,20 @@ class PlayerHomePage extends StatelessWidget {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          Image.asset(
-            'assets/images/falco_artwork.png',
-            fit: BoxFit.cover,
-            alignment: Alignment.topCenter,
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              color: Color(0xFF050505),
+              gradient: RadialGradient(
+                center: Alignment(0, -0.82),
+                radius: 1.15,
+                colors: [
+                  Color(0xFF24190D),
+                  Color(0xFF0D0B09),
+                  Color(0xFF050505),
+                ],
+                stops: [0, .48, 1],
+              ),
+            ),
           ),
           const DecoratedBox(
             decoration: BoxDecoration(
@@ -46,11 +56,11 @@ class PlayerHomePage extends StatelessWidget {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  Color(0x33000000),
+                  Color(0x18000000),
+                  Color(0x44000000),
                   Color(0x99000000),
-                  Color(0xF2070707),
                 ],
-                stops: [0, .38, 1],
+                stops: [0, .5, 1],
               ),
             ),
           ),
@@ -73,7 +83,7 @@ class PlayerHomePage extends StatelessWidget {
                             child: Column(
                               children: [
                                 Expanded(
-                                  flex: compact ? 5 : 6,
+                                  flex: compact ? 4 : 5,
                                   child: const _Artwork(),
                                 ),
                                 SizedBox(height: compact ? 12 : 20),
@@ -113,8 +123,8 @@ class _Header extends StatelessWidget {
         children: [
           Image.asset(
             'assets/images/falco_logo.png',
-            width: 54,
-            height: 54,
+            width: 58,
+            height: 58,
             fit: BoxFit.contain,
           ),
           const SizedBox(width: 12),
