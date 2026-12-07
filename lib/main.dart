@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:audio_service/audio_service.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -44,8 +45,9 @@ class PlayerHomePage extends StatefulWidget {
 }
 
 class _PlayerHomePageState extends State<PlayerHomePage> {
-  static const gold = Color(0xFFD7B15E);
   static const muted = Color(0xFF9B9589);
+  _FalcoPalette _palette = _FalcoPalette.royal;
+  Color get gold => _palette.accent;
 
   final AudioPlayer _player = AudioPlayer();
   final List<PlatformFile> _tracks = [];
@@ -53,6 +55,56 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
   bool _shuffle = false;
   LoopMode _loopMode = LoopMode.off;
   String? _error;
+
+  void _chooseTheme(_FalcoPalette palette) {
+    setState(() => _palette = palette);
+  }
+
+  void _showThemes() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF11100E),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('اختيار الثيم', textAlign: TextAlign.center,
+                style: TextStyle(color: Color(0xFFD7B15E), fontSize: 18, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 14),
+              _themeTile(sheetContext, 'الملكي الأصلي', _FalcoPalette.royal),
+              _themeTile(sheetContext, 'أسود', _FalcoPalette.black),
+              _themeTile(sheetContext, 'أزرق', _FalcoPalette.blue),
+              _themeTile(sheetContext, 'أبيض', _FalcoPalette.white),
+              _themeTile(sheetContext, 'ذهبي', _FalcoPalette.gold),
+              _themeTile(sheetContext, 'أحمر', _FalcoPalette.red),
+              ListTile(
+                leading: const Icon(Icons.auto_awesome, color: Color(0xFFD7B15E)),
+                title: const Text('خليط عشوائي جديد كل مرة'),
+                subtitle: const Text('يمزج لون الخلفية مع لون اللمسات بشكل مختلف'),
+                onTap: () {
+                  const accents = [Color(0xFFD7B15E), Color(0xFF3F8CFF), Color(0xFFF4F4F4), Color(0xFFE34B4B), Color(0xFFB68A38)];
+                  const backs = [Color(0xFF050505), Color(0xFF07172B), Color(0xFF202020), Color(0xFF160909), Color(0xFF282016)];
+                  final random = math.Random();
+                  _chooseTheme(_FalcoPalette('خليط عشوائي', accents[random.nextInt(accents.length)], backs[random.nextInt(backs.length)]));
+                  Navigator.pop(sheetContext);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _themeTile(BuildContext sheetContext, String label, _FalcoPalette palette) => ListTile(
+        leading: CircleAvatar(backgroundColor: palette.accent, radius: 13),
+        title: Text(label),
+        trailing: _palette.name == palette.name ? Icon(Icons.check_circle, color: gold) : null,
+        onTap: () { _chooseTheme(palette); Navigator.pop(sheetContext); },
+      );
 
   @override
   void initState() {
@@ -254,17 +306,13 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          const DecoratedBox(
+          DecoratedBox(
             decoration: BoxDecoration(
               gradient: RadialGradient(
-                center: Alignment(0, -0.82),
+                center: const Alignment(0, -0.82),
                 radius: 1.15,
-                colors: [
-                  Color(0xFF24190D),
-                  Color(0xFF0D0B09),
-                  Color(0xFF050505),
-                ],
-                stops: [0, .48, 1],
+                colors: [_palette.background, Color.lerp(_palette.background, Colors.black, .25)!, Colors.black],
+                stops: const [0, .48, 1],
               ),
             ),
           ),
@@ -281,14 +329,14 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                       ),
                       child: Column(
                         children: [
-                          const _Header(),
+                          _Header(accent: gold, onThemes: _showThemes),
                           SizedBox(height: compact ? 12 : 22),
                           Expanded(
                             child: Column(
                               children: [
                                 Expanded(
                                   flex: compact ? 4 : 5,
-                                  child: const _Artwork(),
+                                  child: _Artwork(accent: gold),
                                 ),
                                 SizedBox(height: compact ? 12 : 20),
                                 _playerControls(),
@@ -555,7 +603,9 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
 }
 
 class _Header extends StatelessWidget {
-  const _Header();
+  const _Header({required this.accent, required this.onThemes});
+  final Color accent;
+  final VoidCallback onThemes;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -567,14 +617,14 @@ class _Header extends StatelessWidget {
             fit: BoxFit.contain,
           ),
           const SizedBox(width: 12),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   'FALCO PLAYER',
                   style: TextStyle(
-                    color: Color(0xFFD7B15E),
+                    color: accent,
                     fontSize: 17,
                     letterSpacing: 2.8,
                     fontWeight: FontWeight.w800,
@@ -592,12 +642,18 @@ class _Header extends StatelessWidget {
               ],
             ),
           ),
+          IconButton(
+            onPressed: onThemes,
+            tooltip: 'Themes',
+            icon: Icon(Icons.palette_outlined, color: accent, size: 25),
+          ),
         ],
       );
 }
 
 class _Artwork extends StatelessWidget {
-  const _Artwork();
+  const _Artwork({required this.accent});
+  final Color accent;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -605,10 +661,10 @@ class _Artwork extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: const Color(0xFFD7B15E).withValues(alpha: .5)),
+          border: Border.all(color: accent.withValues(alpha: .5)),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFFD7B15E).withValues(alpha: .12),
+              color: accent.withValues(alpha: .12),
               blurRadius: 30,
               spreadRadius: 1,
             ),
@@ -631,14 +687,14 @@ class _Artwork extends StatelessWidget {
                 ),
               ),
             ),
-            const Align(
+            Align(
               alignment: Alignment.bottomCenter,
               child: Padding(
-                padding: EdgeInsets.only(bottom: 18),
+                padding: const EdgeInsets.only(bottom: 18),
                 child: Text(
                   'THE ROYAL SOUND',
                   style: TextStyle(
-                    color: Color(0xFFD7B15E),
+                    color: accent,
                     fontSize: 10,
                     letterSpacing: 4,
                     fontWeight: FontWeight.w700,
@@ -649,4 +705,19 @@ class _Artwork extends StatelessWidget {
           ],
         ),
       );
+}
+
+
+class _FalcoPalette {
+  const _FalcoPalette(this.name, this.accent, this.background);
+  final String name;
+  final Color accent;
+  final Color background;
+
+  static const royal = _FalcoPalette('الملكي الأصلي', Color(0xFFD7B15E), Color(0xFF24190D));
+  static const black = _FalcoPalette('أسود', Color(0xFFE8E8E8), Color(0xFF090909));
+  static const blue = _FalcoPalette('أزرق', Color(0xFF55A6FF), Color(0xFF07172B));
+  static const white = _FalcoPalette('أبيض', Color(0xFF252525), Color(0xFFECECEC));
+  static const gold = _FalcoPalette('ذهبي', Color(0xFFFFD36A), Color(0xFF241A08));
+  static const red = _FalcoPalette('أحمر', Color(0xFFFF5A5A), Color(0xFF240909));
 }
