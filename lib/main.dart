@@ -245,6 +245,17 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
     }
   }
 
+  Future<void> _enterPictureInPicture() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _falcoVisualizerMethods.invokeMethod<bool>('enterPip');
+    } on PlatformException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر فتح المشغل العائم: ${e.message ?? e.code}')),
+      );
+    }
+  }
+
   Future<void> _requestNotificationPermission() async {
     if (!Platform.isAndroid) return;
     try {
@@ -920,7 +931,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                       ),
                       child: Column(
                         children: [
-                          _Header(accent: gold, onThemes: _showThemes),
+                          _Header(accent: gold, onThemes: _showThemes, onFloat: _enterPictureInPicture),
                           SizedBox(height: compact ? 12 : 22),
                           Expanded(
                             child: Column(
@@ -1227,9 +1238,10 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.accent, required this.onThemes});
+  const _Header({required this.accent, required this.onThemes, required this.onFloat});
   final Color accent;
   final VoidCallback onThemes;
+  final VoidCallback onFloat;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -1305,6 +1317,11 @@ class _Header extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+          IconButton(
+            onPressed: onFloat,
+            tooltip: 'Floating player over other apps',
+            icon: Icon(Icons.picture_in_picture_alt_rounded, color: accent, size: 25),
           ),
           IconButton(
             onPressed: onThemes,
