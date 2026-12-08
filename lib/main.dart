@@ -1642,7 +1642,6 @@ class _AudioVisualizerPainter extends CustomPainter {
       // A floating 3D spectrum: no square panel, frame, or enclosing border.
       final width = size.width * .84;
       final floorY = center.dy + size.height * .27;
-      final maxHeight = size.height * .48;
       final gap = width * .012;
       final barWidth = (width - gap * (thirtyBars - 1)) / thirtyBars;
       final left = (size.width - width) / 2;
