@@ -160,7 +160,7 @@ jobs:
 
           source = gradle.read_text()
           is_kts = gradle.suffix == ".kts"
-          match = re.search(r"(?m)^\\s*release\\s*\\{", source)
+          match = re.search(r"(?m)^\s*release\s*\{", source)
           if not match:
               raise SystemExit("Could not find release buildType; refusing unsafe Gradle rewrite")
 
