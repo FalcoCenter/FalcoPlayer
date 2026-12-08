@@ -67,6 +67,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
   LoopMode _loopMode = LoopMode.off;
   String? _error;
   String? _customBackgroundPath;
+  int _visualizerStyle = 0;
   final ImagePicker _imagePicker = ImagePicker();
 
   Future<void> _loadCustomBackground() async {
@@ -817,7 +818,12 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                               children: [
                                 Expanded(
                                   flex: compact ? 4 : 5,
-                                  child: _Artwork(accent: gold, playingStream: _player.playingStream),
+                                  child: _Artwork(
+                                    accent: gold,
+                                    playingStream: _player.playingStream,
+                                    style: _visualizerStyle,
+                                    onStyleChanged: (value) => setState(() => _visualizerStyle = value),
+                                  ),
                                 ),
                                 SizedBox(height: compact ? 12 : 20),
                                 _playerControls(),
@@ -1118,11 +1124,51 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
         children: [
-          Image.asset(
-            'assets/images/falco_logo.png',
-            width: 58,
-            height: 58,
-            fit: BoxFit.contain,
+          Container(
+            width: 62,
+            height: 62,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFFFFE8A6), Color(0xFFD7B15E), Color(0xFF684719), Color(0xFF17110A)],
+                stops: [0, .28, .72, 1],
+              ),
+              boxShadow: [
+                BoxShadow(color: accent.withValues(alpha: .42), blurRadius: 16, spreadRadius: 1),
+                const BoxShadow(color: Colors.black, blurRadius: 7, offset: Offset(3, 5)),
+              ],
+            ),
+            child: Container(
+              padding: const EdgeInsets.all(2),
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  center: Alignment(-.55, -.72),
+                  colors: [Color(0xFF5B4A2E), Color(0xFF090909)],
+                ),
+              ),
+              child: ClipOval(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Image.asset('assets/images/falco_logo.png', fit: BoxFit.cover),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.center,
+                          colors: [Colors.white.withValues(alpha: .32), Colors.transparent],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -1160,9 +1206,16 @@ class _Header extends StatelessWidget {
 }
 
 class _Artwork extends StatefulWidget {
-  const _Artwork({required this.accent, required this.playingStream});
+  const _Artwork({
+    required this.accent,
+    required this.playingStream,
+    required this.style,
+    required this.onStyleChanged,
+  });
   final Color accent;
   final Stream<bool> playingStream;
+  final int style;
+  final ValueChanged<int> onStyleChanged;
 
   @override
   State<_Artwork> createState() => _ArtworkState();
@@ -1213,8 +1266,41 @@ class _ArtworkState extends State<_Artwork> with SingleTickerProviderStateMixin 
                     accent: widget.accent,
                     phase: _motion.value * math.pi * 2,
                     active: _playing,
+                    style: widget.style,
                   ),
                   child: const SizedBox.expand(),
+                ),
+                Positioned(
+                  top: 0,
+                  right: 2,
+                  child: PopupMenuButton<int>(
+                    tooltip: 'اختيار التأثير',
+                    color: const Color(0xFF17130D),
+                    onSelected: widget.onStyleChanged,
+                    itemBuilder: (context) => const [
+                      PopupMenuItem(value: 0, child: Text('Spinning Vinyl / CD')),
+                      PopupMenuItem(value: 1, child: Text('Audio Bars / Equalizer')),
+                      PopupMenuItem(value: 2, child: Text('Audio Waveforms')),
+                      PopupMenuItem(value: 3, child: Text('Reacting Particles')),
+                    ],
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF17130D),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: widget.accent.withValues(alpha: .65)),
+                      ),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(Icons.graphic_eq, color: widget.accent, size: 16),
+                        const SizedBox(width: 5),
+                        Text(
+                          const ['VINYL', 'BARS', 'WAVES', 'PARTICLES'][widget.style.clamp(0, 3)],
+                          style: TextStyle(color: widget.accent, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 1),
+                        ),
+                        const Icon(Icons.arrow_drop_down, color: Colors.white70, size: 17),
+                      ]),
+                    ),
+                  ),
                 ),
                 Positioned(
                   top: 2,
@@ -1229,7 +1315,7 @@ class _ArtworkState extends State<_Artwork> with SingleTickerProviderStateMixin 
                   ),
                 ),
                 Transform.rotate(
-                  angle: _playing ? _motion.value * math.pi * 2 : 0,
+                  angle: widget.style == 0 && _playing ? _motion.value * math.pi * 2 : 0,
                   child: Container(
                     width: discSize,
                     height: discSize,
@@ -1312,14 +1398,15 @@ class _ArtworkState extends State<_Artwork> with SingleTickerProviderStateMixin 
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      _SpectrumBars(
-                        phase: _motion.value * math.pi * 2,
-                        accent: widget.accent,
-                        active: _playing,
-                      ),
+                      if (widget.style == 1 || widget.style == 0)
+                        _SpectrumBars(
+                          phase: _motion.value * math.pi * 2,
+                          accent: widget.accent,
+                          active: _playing,
+                        ),
                       const SizedBox(height: 7),
                       Text(
-                        _playing ? 'NOW IN MOTION' : 'THE ROYAL SOUND',
+                        const ['SPINNING VINYL', 'AUDIO SPECTRUM', 'PULSE WAVEFORMS', 'PARTICLE FIELD'][widget.style.clamp(0, 3)],
                         style: TextStyle(
                           color: widget.accent,
                           fontSize: 9,
@@ -1381,37 +1468,37 @@ class _AudioVisualizerPainter extends CustomPainter {
     required this.accent,
     required this.phase,
     required this.active,
+    required this.style,
   });
   final Color accent;
   final double phase;
   final bool active;
+  final int style;
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height * .48);
     final baseRadius = (math.min(size.width, size.height) * .36).toDouble();
     final pulse = active ? (math.sin(phase * 2).abs() * 8) : 0.0;
-    for (var ring = 0; ring < 3; ring++) {
-      final paint = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = ring == 0 ? 1.8 : 1
-        ..color = accent.withValues(alpha: active ? .28 - ring * .06 : .12);
-      canvas.drawCircle(
-        center,
-        baseRadius + ring * 12 + pulse * (ring + 1) / 3,
-        paint,
-      );
+    if (style == 0 || style == 2) {
+      for (var ring = 0; ring < (style == 2 ? 6 : 3); ring++) {
+        final wave = active ? math.sin(phase * 2 + ring * .8).abs() * (style == 2 ? 13 : 8) : 0.0;
+        final paint = Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = ring == 0 ? 1.8 : 1
+          ..color = accent.withValues(alpha: active ? .32 - ring * (style == 2 ? .035 : .06) : .12);
+        canvas.drawCircle(center, baseRadius + ring * (style == 2 ? 9 : 12) + wave, paint);
+      }
     }
 
-    final particlePaint = Paint()..color = accent.withValues(alpha: active ? .8 : .32);
-    for (var i = 0; i < 32; i++) {
-      final angle = (math.pi * 2 * i / 32) + (active ? phase * .18 : 0);
-      final orbit = baseRadius + 18 + (active ? math.sin(phase * 2 + i) * 7 : 0);
-      final point = Offset(
-        center.dx + math.cos(angle) * orbit,
-        center.dy + math.sin(angle) * orbit,
-      );
-      canvas.drawCircle(point, i % 4 == 0 ? 2.2 : 1.2, particlePaint);
+    if (style == 0 || style == 3) {
+      final particlePaint = Paint()..color = accent.withValues(alpha: active ? .86 : .32);
+      for (var i = 0; i < (style == 3 ? 72 : 32); i++) {
+        final angle = (math.pi * 2 * i / (style == 3 ? 72 : 32)) + (active ? phase * (style == 3 ? .32 : .18) : 0);
+        final orbit = baseRadius + 18 + (active ? math.sin(phase * 2 + i) * (style == 3 ? 15 : 7) : 0);
+        final point = Offset(center.dx + math.cos(angle) * orbit, center.dy + math.sin(angle) * orbit);
+        canvas.drawCircle(point, style == 3 ? (i % 5 == 0 ? 2.8 : 1.6) : (i % 4 == 0 ? 2.2 : 1.2), particlePaint);
+      }
     }
   }
 
@@ -1419,7 +1506,8 @@ class _AudioVisualizerPainter extends CustomPainter {
   bool shouldRepaint(covariant _AudioVisualizerPainter oldDelegate) =>
       oldDelegate.phase != phase ||
       oldDelegate.accent != accent ||
-      oldDelegate.active != active;
+      oldDelegate.active != active ||
+      oldDelegate.style != style;
 }
 
 
