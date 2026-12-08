@@ -466,6 +466,9 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
       };
       final prefs = await SharedPreferences.getInstance();
       String selectedPreset = prefs.getString('falco_eq_preset') ?? 'Flat';
+      if (selectedPreset != 'Custom' && !presets.containsKey(selectedPreset)) {
+        selectedPreset = 'Flat';
+      }
       final savedGains = prefs.getStringList('falco_eq_gains');
       if (savedGains != null && savedGains.length == params.bands.length) {
         for (var i = 0; i < params.bands.length; i++) {
@@ -514,15 +517,19 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                       isExpanded: true,
                       dropdownColor: const Color(0xFF201B13),
                       underline: Container(height: 1, color: gold),
-                      items: presets.keys.map((name) => DropdownMenuItem(
+                      items: [...presets.keys, 'Custom'].map((name) => DropdownMenuItem(
                         value: name,
                         child: Text(name, style: TextStyle(color: gold)),
                       )).toList(),
                       onChanged: (name) async {
                         if (name == null) return;
                         selectedPreset = name;
-                        final profile = presets[name]!;
                         await prefs.setString('falco_eq_preset', name);
+                        if (name == 'Custom') {
+                          setSheetState(() {});
+                          return;
+                        }
+                        final profile = presets[name]!;
                         for (var i = 0; i < params.bands.length; i++) {
                           final sourceIndex = params.bands.length <= 1
                               ? 2
@@ -1097,6 +1104,11 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
         children: [
+          IconButton(
+            onPressed: onThemes,
+            tooltip: 'Themes',
+            icon: Icon(Icons.palette_outlined, color: accent, size: 25),
+          ),
           const SizedBox(width: 4),
           Image.asset(
             'assets/images/falco_logo.png',
@@ -1129,11 +1141,6 @@ class _Header extends StatelessWidget {
                 ),
               ],
             ),
-          ),
-          IconButton(
-            onPressed: onThemes,
-            tooltip: 'Themes',
-            icon: Icon(Icons.palette_outlined, color: accent, size: 25),
           ),
         ],
       );
