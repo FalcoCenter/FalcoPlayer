@@ -160,6 +160,8 @@ jobs:
           if permission not in xml:
               xml = xml.replace('<application', permission + '\n    <application', 1)
           xml = xml.replace('android:name="com.ryanheise.audioservice.AudioServiceActivity"', 'android:name=".MainActivity"')
+          # Enable Android Picture-in-Picture so the player can remain visible over other apps.
+          xml = xml.replace('<application', '<application android:supportsPictureInPicture="true" android:resizeableActivity="true"', 1)
           manifest.write_text(xml)
 
           candidates = list(Path("android/app/src/main/kotlin").rglob("MainActivity.kt"))
@@ -207,6 +209,20 @@ jobs:
                               "detach" -> {
                                   releaseVisualizer()
                                   result.success(true)
+                              }
+                              "enterPip" -> {
+                                  if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                                      try {
+                                          val params = android.app.PictureInPictureParams.Builder()
+                                              .setAspectRatio(android.util.Rational(9, 16))
+                                              .build()
+                                          result.success(enterPictureInPictureMode(params))
+                                      } catch (error: Throwable) {
+                                          result.error("PIP_FAILED", error.message ?: "Picture-in-Picture unavailable", null)
+                                      }
+                                  } else {
+                                      result.error("PIP_UNSUPPORTED", "Picture-in-Picture requires Android 8.0 or newer", null)
+                                  }
                               }
                               else -> result.notImplemented()
                           }
