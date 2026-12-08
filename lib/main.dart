@@ -177,25 +177,72 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
         onTap: () { _chooseTheme(palette); Navigator.pop(sheetContext); },
       );
 
+  bool _audioAnalysisPermissionGranted = false;
+  int? _attachedSessionId;
+
   Future<void> _requestAudioAnalysisPermission() async {
-    if (!Platform.isAndroid) return;
+    if (!Platform.isAndroid || !mounted) return;
     try {
       final status = await Permission.microphone.status;
+      if (!status.isGranted && status.isPermanentlyDenied) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('إذن تحليل الصوت مرفوض نهائياً. افتح إعدادات التطبيق ثم الأذونات ثم الميكروفون واسمح به.')),
+          );
+        }
+        return;
+      }
       final result = status.isGranted ? status : await Permission.microphone.request();
-      if (result.isGranted && _lastAudioSessionId != null) {
-        _attachVisualizer(_lastAudioSessionId!);
-      } else if (!result.isGranted && mounted) {
+      _audioAnalysisPermissionGranted = result.isGranted;
+      if (!result.isGranted) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('لم يُمنح إذن تحليل الصوت؛ ستعمل الموسيقى لكن المؤثرات الحية ستظل متوقفة. يمكنك السماح به من إعدادات التطبيق.')),
+          );
+        }
+        return;
+      }
+      if (_lastAudioSessionId != null) {
+        await _attachVisualizer(_lastAudioSessionId!);
+      }
+    } catch (e) {
+      _audioAnalysisPermissionGranted = false;
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('لتحليل ترددات صوت المشغل، اسمح بإذن الصوت. لن يتم تسجيل صوت الميكروفون.')),
+          SnackBar(content: Text('تعذر تفعيل تحليل الصوت: $e')),
         );
       }
-    } catch (_) {
-      // Android's playback Visualizer requires the RECORD_AUDIO runtime permission.
     }
   }
 
-  void _attachVisualizer(int sessionId) {
-    _falcoVisualizerMethods.invokeMethod<void>('attach', {'sessionId': sessionId}).catchError((_) {});
+  Future<void> _attachVisualizer(int sessionId) async {
+    if (!Platform.isAndroid || !_audioAnalysisPermissionGranted || !mounted) return;
+    if (_attachedSessionId == sessionId) return;
+    try {
+      final attached = await _falcoVisualizerMethods.invokeMethod<bool>(
+        'attach',
+        {'sessionId': sessionId},
+      );
+      if (attached == true) {
+        _attachedSessionId = sessionId;
+      } else {
+        throw PlatformException(code: 'ATTACH_FAILED', message: 'لم يؤكد Android اتصال محلل الصوت.');
+      }
+    } on PlatformException catch (e) {
+      _attachedSessionId = null;
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('فشل تحليل الصوت (${e.code}): ${e.message ?? "سبب غير معروف"}')),
+        );
+      }
+    } catch (e) {
+      _attachedSessionId = null;
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('خطأ في ربط محلل الصوت: $e')),
+        );
+      }
+    }
   }
 
   Future<void> _requestNotificationPermission() async {
@@ -215,7 +262,6 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
     super.initState();
     _loadCustomBackground();
     _requestNotificationPermission();
-    _requestAudioAnalysisPermission();
     _visualizerSubscription = _falcoVisualizerEvents.receiveBroadcastStream().listen((event) {
       if (event is Map) {
         final rawBands = event['bands'];
@@ -233,7 +279,10 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
     }, onError: (_) {});
     _audioSessionSubscription = _player.androidAudioSessionIdStream.listen((sessionId) {
       _lastAudioSessionId = sessionId;
-      if (sessionId != null) _attachVisualizer(sessionId);
+      _attachedSessionId = null;
+      if (sessionId != null && _audioAnalysisPermissionGranted) {
+        unawaited(_attachVisualizer(sessionId));
+      }
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -315,6 +364,10 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
       }
     } finally {
       if (mounted) setState(() => _libraryLoading = false);
+      if (mounted && _libraryTracks.isNotEmpty && !_audioAnalysisPermissionGranted) {
+        // Serialize runtime permission dialogs: library access first, audio analysis second.
+        await _requestAudioAnalysisPermission();
+      }
     }
   }
 
