@@ -1822,10 +1822,12 @@ class _AudioVisualizerPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height * .48);
-    if (style == 4) {
-      // A floating 3D spectrum: no square panel, frame, or enclosing border.
-      final width = size.width * .84;
-      final floorY = center.dy + size.height * .27;
+    if (style == 4 || style == 1) {
+      // Both spectrum modes use extruded 3D bars; the classic equalizer is wider
+      // and lower, while SQUARE keeps its taller floating stage.
+      final isSquare = style == 4;
+      final width = size.width * (isSquare ? .84 : .94);
+      final floorY = center.dy + size.height * (isSquare ? .27 : .20);
       final gap = width * .012;
       final barWidth = (width - gap * (thirtyBars - 1)) / thirtyBars;
       final left = (size.width - width) / 2;
@@ -1859,7 +1861,7 @@ class _AudioVisualizerPainter extends CustomPainter {
         final energy = active
             ? (band * .76 + bassBoost + midBoost + trebleBoost).clamp(0.0, 1.0).toDouble()
             : 0.0;
-        final height = size.height * (.025 + energy * .43);
+        final height = size.height * (.025 + energy * (isSquare ? .43 : .31));
         final x = left + i * (barWidth + gap);
         final front = Rect.fromLTWH(x, floorY - height, barWidth, height);
         final depth = math.max(2.0, barWidth * .42);
