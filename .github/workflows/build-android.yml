@@ -174,10 +174,14 @@ jobs:
           code = r'''PACKAGE_LINE
 
           import android.Manifest
+          import android.app.ActivityManager
+          import android.app.NotificationManager
           import android.content.pm.PackageManager
           import android.media.audiofx.Visualizer
+          import android.os.Build
           import android.os.Handler
           import android.os.Looper
+          import android.util.Log
           import io.flutter.embedding.engine.FlutterEngine
           import io.flutter.plugin.common.EventChannel
           import io.flutter.plugin.common.MethodChannel
@@ -186,6 +190,7 @@ jobs:
           import kotlin.math.sqrt
 
           class MainActivity : AudioServiceActivity() {
+              companion object { private const val TAG = "FalcoPlayerMedia" }
               private var visualizer: Visualizer? = null
               private var eventSink: EventChannel.EventSink? = null
               private var lastVisualizerError: String? = null
@@ -196,6 +201,26 @@ jobs:
                   MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.falcocenter.falco_player/visualizer")
                       .setMethodCallHandler { call, result ->
                           when (call.method) {
+                              "mediaServiceStatus" -> {
+                                  val manager = getSystemService(ACTIVITY_SERVICE) as ActivityManager
+                                  val serviceRunning = manager.getRunningServices(Int.MAX_VALUE).any {
+                                      it.service.className == "com.ryanheise.audioservice.AudioService"
+                                  }
+                                  val notificationsGranted = Build.VERSION.SDK_INT < 33 ||
+                                      checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                                  val channelImportance = if (Build.VERSION.SDK_INT >= 26) {
+                                      (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
+                                          .getNotificationChannel("com.falcocenter.falcoplayer.media.v2")?.importance ?: -1
+                                  } else { -1 }
+                                  val status = mapOf(
+                                      "serviceRunning" to serviceRunning,
+                                      "postNotificationsGranted" to notificationsGranted,
+                                      "channelImportance" to channelImportance,
+                                      "sdkInt" to Build.VERSION.SDK_INT
+                                  )
+                                  Log.i(TAG, "media_service_status=$status")
+                                  result.success(status)
+                              }
                               "attach" -> {
                                   val sessionId = call.argument<Int>("sessionId")
                                   if (sessionId == null) {
@@ -218,8 +243,14 @@ jobs:
                       }
                   EventChannel(flutterEngine.dartExecutor.binaryMessenger, "com.falcocenter.falco_player/visualizer_events")
                       .setStreamHandler(object : EventChannel.StreamHandler {
-                          override fun onListen(arguments: Any?, events: EventChannel.EventSink?) { eventSink = events }
-                          override fun onCancel(arguments: Any?) { eventSink = null }
+                          override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                              eventSink = events
+                              Log.i(TAG, "visualizer_event_channel_listening")
+                          }
+                          override fun onCancel(arguments: Any?) {
+                              eventSink = null
+                              Log.i(TAG, "visualizer_event_channel_cancelled")
+                          }
                       })
               }
 
@@ -285,7 +316,18 @@ jobs:
                   visualizer = null
               }
 
+              override fun onStart() {
+                  super.onStart()
+                  Log.i(TAG, "activity_onStart")
+              }
+
+              override fun onStop() {
+                  Log.i(TAG, "activity_onStop")
+                  super.onStop()
+              }
+
               override fun onDestroy() {
+                  Log.i(TAG, "activity_onDestroy")
                   releaseVisualizer()
                   super.onDestroy()
               }
