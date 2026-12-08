@@ -10,6 +10,10 @@ import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:flutter/services.dart';
+
+const MethodChannel _falcoVisualizerMethods = MethodChannel('com.falcocenter.falco_player/visualizer');
+const EventChannel _falcoVisualizerEvents = EventChannel('com.falcocenter.falco_player/visualizer_events');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -69,6 +73,10 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
   String? _customBackgroundPath;
   int _visualizerStyle = 0;
   final ImagePicker _imagePicker = ImagePicker();
+  StreamSubscription<int?>? _audioSessionSubscription;
+  StreamSubscription<dynamic>? _visualizerSubscription;
+  final StreamController<_AudioFrame> _audioFrameController = StreamController<_AudioFrame>.broadcast();
+  _AudioFrame _audioFrame = _AudioFrame.silent();
 
   Future<void> _loadCustomBackground() async {
     final prefs = await SharedPreferences.getInstance();
@@ -169,6 +177,18 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
         onTap: () { _chooseTheme(palette); Navigator.pop(sheetContext); },
       );
 
+  Future<void> _requestAudioAnalysisPermission() async {
+    if (!Platform.isAndroid) return;
+    try {
+      final status = await Permission.microphone.status;
+      if (!status.isGranted) {
+        await Permission.microphone.request();
+      }
+    } catch (_) {
+      // Audio capture permission is required by Android's Visualizer API.
+    }
+  }
+
   Future<void> _requestNotificationPermission() async {
     if (!Platform.isAndroid) return;
     try {
@@ -186,6 +206,29 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
     super.initState();
     _loadCustomBackground();
     _requestNotificationPermission();
+    _requestAudioAnalysisPermission();
+    _audioSessionSubscription = _player.androidAudioSessionIdStream.listen((sessionId) {
+      if (sessionId != null) {
+        _falcoVisualizerMethods.invokeMethod<void>('attach', {'sessionId': sessionId}).catchError((_) {});
+      }
+    });
+    _visualizerSubscription = _falcoVisualizerEvents.receiveBroadcastStream().listen((event) {
+      if (event is Map) {
+        final rawBands = event['bands'];
+        final bands = rawBands is List
+            ? rawBands.map((value) => (value as num).toDouble().clamp(0.0, 1.0)).toList()
+            : List<double>.filled(thirtyBars, 0);
+        final frame = _AudioFrame(
+          bands: bands,
+          bass: ((event['bass'] as num?)?.toDouble() ?? 0).clamp(0.0, 1.0),
+          mid: ((event['mid'] as num?)?.toDouble() ?? 0).clamp(0.0, 1.0),
+          treble: ((event['treble'] as num?)?.toDouble() ?? 0).clamp(0.0, 1.0),
+        );
+        _audioFrame = frame;
+        _audioFrameController.add(frame);
+      }
+    }, onError: (_) {});
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadDeviceLibrary(requestPermission: true);
     });
@@ -204,6 +247,10 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
 
   @override
   void dispose() {
+    _audioSessionSubscription?.cancel();
+    _visualizerSubscription?.cancel();
+    _audioFrameController.close();
+    _falcoVisualizerMethods.invokeMethod<void>('detach').catchError((_) {});
     _player.dispose();
     super.dispose();
   }
@@ -822,6 +869,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                                     accent: gold,
                                     playingStream: _player.playingStream,
                                     style: _visualizerStyle,
+                                    audioFrameStream: _audioFrameController.stream,
                                     onStyleChanged: (value) => setState(() => _visualizerStyle = value),
                                   ),
                                 ),
@@ -1205,16 +1253,27 @@ class _Header extends StatelessWidget {
       );
 }
 
+class _AudioFrame {
+  const _AudioFrame({required this.bands, required this.bass, required this.mid, required this.treble});
+  final List<double> bands;
+  final double bass;
+  final double mid;
+  final double treble;
+  factory _AudioFrame.silent() => _AudioFrame(bands: List<double>.filled(thirtyBars, 0), bass: 0, mid: 0, treble: 0);
+}
+
 class _Artwork extends StatefulWidget {
   const _Artwork({
     required this.accent,
     required this.playingStream,
     required this.style,
+    required this.audioFrameStream,
     required this.onStyleChanged,
   });
   final Color accent;
   final Stream<bool> playingStream;
   final int style;
+  final Stream<_AudioFrame> audioFrameStream;
   final ValueChanged<int> onStyleChanged;
 
   @override
@@ -1224,292 +1283,221 @@ class _Artwork extends StatefulWidget {
 class _ArtworkState extends State<_Artwork> with SingleTickerProviderStateMixin {
   late final AnimationController _motion;
   StreamSubscription<bool>? _playingSubscription;
+  StreamSubscription<_AudioFrame>? _frameSubscription;
   bool _playing = false;
+  _AudioFrame _frame = _AudioFrame.silent();
 
   @override
   void initState() {
     super.initState();
-    _motion = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 8),
-    );
+    _motion = AnimationController(vsync: this, duration: const Duration(seconds: 8));
     _playingSubscription = widget.playingStream.listen((playing) {
       if (!mounted) return;
       setState(() => _playing = playing);
-      if (playing) {
-        _motion.repeat();
-      } else {
-        _motion.stop();
-      }
+      if (playing) { _motion.repeat(); } else { _motion.stop(); }
+    });
+    _frameSubscription = widget.audioFrameStream.listen((frame) {
+      if (mounted) setState(() => _frame = frame);
     });
   }
 
   @override
   void dispose() {
     _playingSubscription?.cancel();
+    _frameSubscription?.cancel();
     _motion.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, constraints) {
-          final side = math.min(constraints.maxWidth, constraints.maxHeight).toDouble();
-          final discSize = side * .68;
-          return AnimatedBuilder(
-            animation: _motion,
-            builder: (context, child) => Stack(
-              alignment: Alignment.center,
-              children: [
-                CustomPaint(
-                  painter: _AudioVisualizerPainter(
-                    accent: widget.accent,
-                    phase: _motion.value * math.pi * 2,
-                    active: _playing,
-                    style: widget.style,
-                  ),
-                  child: const SizedBox.expand(),
-                ),
-                Positioned(
-                  top: 0,
-                  right: 2,
-                  child: PopupMenuButton<int>(
-                    tooltip: 'اختيار التأثير',
-                    color: const Color(0xFF17130D),
-                    onSelected: widget.onStyleChanged,
-                    itemBuilder: (context) => const [
-                      PopupMenuItem(value: 0, child: Text('Spinning Vinyl / CD')),
-                      PopupMenuItem(value: 1, child: Text('Audio Bars / Equalizer')),
-                      PopupMenuItem(value: 2, child: Text('Audio Waveforms')),
-                      PopupMenuItem(value: 3, child: Text('Reacting Particles')),
-                    ],
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF17130D),
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: widget.accent.withValues(alpha: .65)),
-                      ),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(Icons.graphic_eq, color: widget.accent, size: 16),
-                        const SizedBox(width: 5),
-                        Text(
-                          const ['VINYL', 'BARS', 'WAVES', 'PARTICLES'][widget.style.clamp(0, 3).toInt()],
-                          style: TextStyle(color: widget.accent, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 1),
-                        ),
-                        const Icon(Icons.arrow_drop_down, color: Colors.white70, size: 17),
-                      ]),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  top: 2,
-                  child: Text(
-                    'FALCO • ROYAL AUDIO',
-                    style: TextStyle(
-                      color: widget.accent.withValues(alpha: .85),
-                      fontSize: 9,
-                      letterSpacing: 3,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                Transform.rotate(
-                  angle: widget.style == 0 && _playing ? _motion.value * math.pi * 2 : 0,
-                  child: Container(
-                    width: discSize,
-                    height: discSize,
-                    padding: EdgeInsets.all(discSize * .075),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: const RadialGradient(
-                        colors: [
-                          Color(0xFF38332A),
-                          Color(0xFF111111),
-                          Color(0xFF030303),
-                        ],
-                        stops: [0, .58, 1],
-                      ),
-                      border: Border.all(
-                        color: widget.accent.withValues(alpha: .9),
-                        width: 2,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: widget.accent.withValues(alpha: .24),
-                          blurRadius: 28,
-                          spreadRadius: 3,
-                        ),
-                      ],
-                    ),
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        for (var i = 0; i < 5; i++)
-                          Container(
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: .07 + i * .012),
-                                width: 1,
-                              ),
-                            ),
-                          ),
-                        ClipOval(
-                          child: Image.asset(
-                            'assets/images/falco_artwork.png',
-                            width: discSize * .76,
-                            height: discSize * .76,
-                            fit: BoxFit.cover,
-                            alignment: Alignment.topCenter,
-                          ),
-                        ),
-                        Container(
-                          width: discSize * .76,
-                          height: discSize * .76,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: widget.accent, width: 2.2),
-                            boxShadow: [
-                              BoxShadow(
-                                color: widget.accent.withValues(alpha: .28),
-                                blurRadius: 18,
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          width: 9,
-                          height: 9,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: widget.accent,
-                            border: Border.all(color: Colors.black, width: 2),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                Positioned(
-                  bottom: 8,
-                  left: 0,
-                  right: 0,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (widget.style == 1 || widget.style == 0)
-                        _SpectrumBars(
-                          phase: _motion.value * math.pi * 2,
-                          accent: widget.accent,
-                          active: _playing,
-                        ),
-                      const SizedBox(height: 7),
-                      Text(
-                        const ['SPINNING VINYL', 'AUDIO SPECTRUM', 'PULSE WAVEFORMS', 'PARTICLE FIELD'][widget.style.clamp(0, 3).toInt()],
-                        style: TextStyle(
-                          color: widget.accent,
-                          fontSize: 9,
-                          letterSpacing: 3.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+    builder: (context, constraints) {
+      final side = math.min(constraints.maxWidth, constraints.maxHeight).toDouble();
+      final discSize = side * .68;
+      return AnimatedBuilder(
+        animation: _motion,
+        builder: (context, child) => Stack(
+          alignment: Alignment.center,
+          children: [
+            CustomPaint(
+              painter: _AudioVisualizerPainter(
+                accent: widget.accent,
+                phase: _motion.value * math.pi * 2,
+                active: _playing,
+                style: widget.style,
+                frame: _frame,
+              ),
+              child: const SizedBox.expand(),
             ),
-          );
-        },
+            Positioned(
+              top: 0,
+              right: 2,
+              child: PopupMenuButton<int>(
+                tooltip: 'اختيار التأثير',
+                color: const Color(0xFF17130D),
+                onSelected: widget.onStyleChanged,
+                itemBuilder: (context) => const [
+                  PopupMenuItem(value: 0, child: Text('Spinning Vinyl / CD')),
+                  PopupMenuItem(value: 1, child: Text('Audio Bars / Equalizer')),
+                  PopupMenuItem(value: 2, child: Text('Audio Waveforms')),
+                  PopupMenuItem(value: 3, child: Text('Reacting Particles')),
+                ],
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF17130D),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: widget.accent.withValues(alpha: .65)),
+                  ),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.graphic_eq, color: widget.accent, size: 16),
+                    const SizedBox(width: 5),
+                    Text(
+                      const ['VINYL', 'BARS', 'WAVES', 'PARTICLES'][widget.style.clamp(0, 3).toInt()],
+                      style: TextStyle(color: widget.accent, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 1),
+                    ),
+                    const Icon(Icons.arrow_drop_down, color: Colors.white70, size: 17),
+                  ]),
+                ),
+              ),
+            ),
+            Positioned(
+              top: 2,
+              child: Text('FALCO • ROYAL AUDIO',
+                style: TextStyle(color: widget.accent.withValues(alpha: .85), fontSize: 9, letterSpacing: 3, fontWeight: FontWeight.w700)),
+            ),
+            Transform.rotate(
+              angle: widget.style == 0 && _playing ? _motion.value * math.pi * 2 : 0,
+              child: Container(
+                width: discSize,
+                height: discSize,
+                padding: EdgeInsets.all(discSize * .075),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: const RadialGradient(colors: [Color(0xFF38332A), Color(0xFF111111), Color(0xFF030303)], stops: [0, .58, 1]),
+                  border: Border.all(color: widget.accent.withValues(alpha: .9), width: 2),
+                  boxShadow: [BoxShadow(color: widget.accent.withValues(alpha: .24), blurRadius: 28, spreadRadius: 3)],
+                ),
+                child: Stack(alignment: Alignment.center, children: [
+                  for (var i = 0; i < 5; i++)
+                    Container(decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white.withValues(alpha: .07 + i * .012), width: 1))),
+                  ClipOval(child: Image.asset('assets/images/falco_artwork.png', width: discSize * .76, height: discSize * .76, fit: BoxFit.cover, alignment: Alignment.topCenter)),
+                  Container(width: discSize * .76, height: discSize * .76, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: widget.accent, width: 2.2), boxShadow: [BoxShadow(color: widget.accent.withValues(alpha: .28), blurRadius: 18)])),
+                  Container(width: 9, height: 9, decoration: BoxDecoration(shape: BoxShape.circle, color: widget.accent, border: Border.all(color: Colors.black, width: 2))),
+                ]),
+              ),
+            ),
+            Positioned(
+              bottom: 8, left: 0, right: 0,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                if (widget.style == 1 || widget.style == 0)
+                  _SpectrumBars(frame: _frame, accent: widget.accent, active: _playing),
+                const SizedBox(height: 7),
+                Text(
+                  const ['SPINNING VINYL', 'AUDIO SPECTRUM', 'PULSE WAVEFORMS', 'PARTICLE FIELD'][widget.style.clamp(0, 3).toInt()],
+                  style: TextStyle(color: widget.accent, fontSize: 9, letterSpacing: 3.5, fontWeight: FontWeight.w700),
+                ),
+              ]),
+            ),
+          ],
+        ),
       );
+    },
+  );
 }
 
 class _SpectrumBars extends StatelessWidget {
-  const _SpectrumBars({
-    required this.phase,
-    required this.accent,
-    required this.active,
-  });
-  final double phase;
+  const _SpectrumBars({required this.frame, required this.accent, required this.active});
+  final _AudioFrame frame;
   final Color accent;
   final bool active;
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        height: 34,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: List.generate( thirtyBars, (i) {
-            final wave = math.sin(phase * 2.2 + i * .72).abs();
-            final envelope = math.sin(i / thirtyBars * math.pi).abs();
-            final height = active ? 5 + wave * envelope * 27 : 4 + envelope * 5;
-            return Container(
-              width: 3,
-              height: height,
-              margin: const EdgeInsets.symmetric(horizontal: 2),
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: .45 + envelope * .55),
-                borderRadius: BorderRadius.circular(4),
-                boxShadow: active
-                    ? [BoxShadow(color: accent.withValues(alpha: .35), blurRadius: 5)]
-                    : null,
-              ),
-            );
-          }),
-        ),
-      );
+    height: 34,
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: List.generate(thirtyBars, (i) {
+        final value = i < frame.bands.length ? frame.bands[i] : 0.0;
+        final height = active ? 3 + value * 31 : 3.0;
+        return Container(
+          width: 3, height: height, margin: const EdgeInsets.symmetric(horizontal: 2),
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: .38 + value * .62),
+            borderRadius: BorderRadius.circular(4),
+            boxShadow: active && value > .15 ? [BoxShadow(color: accent.withValues(alpha: value * .4), blurRadius: 5)] : null,
+          ),
+        );
+      }),
+    ),
+  );
 }
 
 const int thirtyBars = 30;
 
 class _AudioVisualizerPainter extends CustomPainter {
-  _AudioVisualizerPainter({
-    required this.accent,
-    required this.phase,
-    required this.active,
-    required this.style,
-  });
+  _AudioVisualizerPainter({required this.accent, required this.phase, required this.active, required this.style, required this.frame});
   final Color accent;
   final double phase;
   final bool active;
   final int style;
+  final _AudioFrame frame;
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height * .48);
     final baseRadius = (math.min(size.width, size.height) * .36).toDouble();
-    final pulse = active ? (math.sin(phase * 2).abs() * 8) : 0.0;
+    final bassPulse = active ? frame.bass * 24 : 0.0;
     if (style == 0 || style == 2) {
       for (var ring = 0; ring < (style == 2 ? 6 : 3); ring++) {
-        final wave = active ? math.sin(phase * 2 + ring * .8).abs() * (style == 2 ? 13 : 8) : 0.0;
+        final bandValue = frame.bands[(ring * 4).clamp(0, frame.bands.length - 1)];
+        final wave = active ? bandValue * (style == 2 ? 18 : 12) + frame.bass * 8 : 0.0;
         final paint = Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = ring == 0 ? 1.8 : 1
-          ..color = accent.withValues(alpha: active ? .32 - ring * (style == 2 ? .035 : .06) : .12);
+          ..color = accent.withValues(alpha: active ? (.34 - ring * (style == 2 ? .035 : .06)).clamp(.08, .4) : .12);
         canvas.drawCircle(center, baseRadius + ring * (style == 2 ? 9 : 12) + wave, paint);
       }
     }
 
     if (style == 0 || style == 3) {
-      final particlePaint = Paint()..color = accent.withValues(alpha: active ? .86 : .32);
       for (var i = 0; i < (style == 3 ? 72 : 32); i++) {
         final angle = (math.pi * 2 * i / (style == 3 ? 72 : 32)) + (active ? phase * (style == 3 ? .32 : .18) : 0);
-        final orbit = baseRadius + 18 + (active ? math.sin(phase * 2 + i) * (style == 3 ? 15 : 7) : 0);
+        final localBand = frame.bands[(i * frame.bands.length ~/ (style == 3 ? 72 : 32)).clamp(0, frame.bands.length - 1)];
+        final energy = active ? (localBand * .7 + frame.bass * .3) : 0.0;
+        final orbit = baseRadius + 18 + energy * (style == 3 ? 26 : 15);
         final point = Offset(center.dx + math.cos(angle) * orbit, center.dy + math.sin(angle) * orbit);
-        canvas.drawCircle(point, style == 3 ? (i % 5 == 0 ? 2.8 : 1.6) : (i % 4 == 0 ? 2.2 : 1.2), particlePaint);
+        final particlePaint = Paint()..color = accent.withValues(alpha: active ? (.35 + energy * .65) : .32);
+        canvas.drawCircle(point, style == 3 ? 1.2 + energy * 2.8 : 1.2 + energy * 1.5, particlePaint);
       }
+    }
+
+    if (style == 2) {
+      final wavePaint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round
+        ..color = accent.withValues(alpha: .82);
+      final path = Path();
+      for (var i = 0; i < frame.bands.length; i++) {
+        final x = size.width * i / (frame.bands.length - 1);
+        final y = center.dy + (active ? (frame.bands[i] - .5) * 70 : 0);
+        if (i == 0) { path.moveTo(x, y); } else { path.lineTo(x, y); }
+      }
+      canvas.drawPath(path, wavePaint);
+    }
+    if (style == 0 && active && bassPulse > 0) {
+      final glow = Paint()..color = accent.withValues(alpha: (frame.bass * .14).clamp(0, .14))..maskFilter = const MaskFilter.blur(BlurStyle.normal, 20);
+      canvas.drawCircle(center, baseRadius * .88 + bassPulse, glow);
     }
   }
 
   @override
   bool shouldRepaint(covariant _AudioVisualizerPainter oldDelegate) =>
-      oldDelegate.phase != phase ||
-      oldDelegate.accent != accent ||
-      oldDelegate.active != active ||
-      oldDelegate.style != style;
+      oldDelegate.phase != phase || oldDelegate.accent != accent || oldDelegate.active != active ||
+      oldDelegate.style != style || oldDelegate.frame != frame;
 }
-
 
 class _FalcoPalette {
   const _FalcoPalette(this.name, this.accent, this.background);
