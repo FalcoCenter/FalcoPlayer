@@ -160,6 +160,10 @@ jobs:
 
           source = gradle.read_text()
           is_kts = gradle.suffix == ".kts"
+          # Gradle requires the referenced ProGuard rules file to exist, even when empty.
+          proguard_rules = gradle.parent / "proguard-rules.pro"
+          if not proguard_rules.exists():
+              proguard_rules.write_text("# FALCO PLAYER release shrinking rules.\n")
           match = re.search(r"(?m)^\s*release\s*\{", source)
           if not match:
               raise SystemExit("Could not find release buildType; refusing unsafe Gradle rewrite")
