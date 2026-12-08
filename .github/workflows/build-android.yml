@@ -147,6 +147,138 @@ jobs:
           p.write_text(s)
           PY
 
+      - name: Install native Android live FFT visualizer bridge
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          xml = manifest.read_text()
+          permission = '<uses-permission android:name="android.permission.RECORD_AUDIO"/>'
+          if permission not in xml:
+              xml = xml.replace('<application', permission + '\\n    <application', 1)
+          xml = xml.replace('android:name="com.ryanheise.audioservice.AudioServiceActivity"', 'android:name=".MainActivity"')
+          manifest.write_text(xml)
+
+          candidates = list(Path("android/app/src/main/kotlin").rglob("MainActivity.kt"))
+          if not candidates:
+              raise SystemExit("Generated Kotlin MainActivity.kt was not found")
+          activity = candidates[0]
+          package = re.search(r"(?m)^package\\s+([\\w.]+)", activity.read_text())
+          if not package:
+              raise SystemExit("Cannot read generated MainActivity package")
+          package_line = f"package {package.group(1)}"
+          code = r'''PACKAGE_LINE
+
+          import android.media.audiofx.Visualizer
+          import android.os.Handler
+          import android.os.Looper
+          import io.flutter.embedding.android.FlutterActivity
+          import io.flutter.embedding.android.FlutterEngine
+          import io.flutter.plugin.common.EventChannel
+          import io.flutter.plugin.common.MethodChannel
+          import com.ryanheise.audioservice.AudioServiceActivity
+          import kotlin.math.floor
+          import kotlin.math.sqrt
+
+          class MainActivity : AudioServiceActivity() {
+              private var visualizer: Visualizer? = null
+              private var eventSink: EventChannel.EventSink? = null
+              private val mainHandler = Handler(Looper.getMainLooper())
+
+              override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+                  super.configureFlutterEngine(flutterEngine)
+                  MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.falcocenter.falco_player/visualizer")
+                      .setMethodCallHandler { call, result ->
+                          when (call.method) {
+                              "attach" -> {
+                                  val sessionId = call.argument<Int>("sessionId")
+                                  if (sessionId == null) {
+                                      result.error("BAD_SESSION", "Missing Android audio session id", null)
+                                  } else {
+                                      val ok = attachVisualizer(sessionId)
+                                      if (ok) result.success(true)
+                                      else result.error("VISUALIZER_UNAVAILABLE", "Android could not attach the live audio analyzer", null)
+                                  }
+                              }
+                              "detach" -> {
+                                  releaseVisualizer()
+                                  result.success(true)
+                              }
+                              else -> result.notImplemented()
+                          }
+                      }
+                  EventChannel(flutterEngine.dartExecutor.binaryMessenger, "com.falcocenter.falco_player/visualizer_events")
+                      .setStreamHandler(object : EventChannel.StreamHandler {
+                          override fun onListen(arguments: Any?, events: EventChannel.EventSink?) { eventSink = events }
+                          override fun onCancel(arguments: Any?) { eventSink = null }
+                      })
+              }
+
+              private fun attachVisualizer(sessionId: Int): Boolean {
+                  releaseVisualizer()
+                  return try {
+                      val instance = Visualizer(sessionId)
+                      val range = Visualizer.getCaptureSizeRange()
+                      instance.captureSize = range[1]
+                      instance.setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
+                          override fun onWaveFormDataCapture(v: Visualizer?, waveform: ByteArray?, samplingRate: Int) = Unit
+                          override fun onFftDataCapture(v: Visualizer?, fft: ByteArray?, samplingRate: Int) {
+                              if (fft == null || fft.size < 8) return
+                              val bands = ArrayList<Double>(30)
+                              val binCount = fft.size / 2
+                              for (index in 0 until 30) {
+                                  val start = floor(Math.pow((binCount - 1).toDouble(), index / 30.0)).toInt().coerceAtLeast(1)
+                                  val end = floor(Math.pow((binCount - 1).toDouble(), (index + 1) / 30.0)).toInt().coerceAtLeast(start + 1)
+                                  var total = 0.0
+                                  var count = 0
+                                  for (bin in start until end.coerceAtMost(binCount)) {
+                                      val real = fft[bin * 2].toInt()
+                                      val imaginary = fft[bin * 2 + 1].toInt()
+                                      total += sqrt((real * real + imaginary * imaginary).toDouble())
+                                      count++
+                                  }
+                                  val average = if (count == 0) 0.0 else total / count
+                                  bands.add(sqrt((average / 170.0).coerceIn(0.0, 1.0)))
+                              }
+                              fun average(from: Int, to: Int): Double =
+                                  bands.subList(from, to).average().coerceIn(0.0, 1.0)
+                              val packet = mapOf(
+                                  "bands" to bands,
+                                  "bass" to average(0, 5),
+                                  "mid" to average(5, 20),
+                                  "treble" to average(20, 30)
+                              )
+                              mainHandler.post { eventSink?.success(packet) }
+                          }
+                      }, Visualizer.getMaxCaptureRate() / 2, false, true)
+                      instance.enabled = true
+                      visualizer = instance
+                      true
+                  } catch (_: Throwable) {
+                      releaseVisualizer()
+                      false
+                  }
+              }
+
+              private fun releaseVisualizer() {
+                  try { visualizer?.enabled = false } catch (_: Throwable) {}
+                  try { visualizer?.release() } catch (_: Throwable) {}
+                  visualizer = null
+              }
+
+              override fun onDestroy() {
+                  releaseVisualizer()
+                  super.onDestroy()
+              }
+          }
+          '''
+          activity.write_text(code.replace("PACKAGE_LINE", package_line))
+          print(f"Installed Android Visualizer FFT bridge in {activity}")
+          PY
+
       - name: Enable Android release code and resource shrinking
         shell: bash
         run: |
