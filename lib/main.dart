@@ -438,6 +438,24 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
     try {
       final params = await _equalizer.parameters;
       await _equalizer.setEnabled(true);
+      const presets = <String, List<double>>{
+        'Flat': [0, 0, 0, 0, 0],
+        'Pop': [-1, 2, 4, 2, -1],
+        'Rock': [4, 2, -1, 2, 4],
+        'Rap / Hip-Hop': [5, 3, 0, 2, 4],
+        'Metal': [4, 1, -2, 3, 4],
+        'Classical': [3, 2, 0, 2, 3],
+        'Jazz': [3, 1, -1, 2, 3],
+        'Blues': [2, 1, 0, 2, 3],
+        'EDM': [5, 3, 0, 3, 5],
+        'Dance': [4, 2, 0, 2, 4],
+        'R&B': [4, 2, 0, 3, 2],
+        'Acoustic': [2, 1, 2, 2, 1],
+        'Vocal': [-2, 0, 3, 4, 2],
+        'Bass Boost': [6, 4, 1, 0, 0],
+        'Treble Boost': [0, 0, 1, 4, 6],
+      };
+      String selectedPreset = 'Flat';
       if (!mounted) return;
       showModalBottomSheet<void>(
         context: context,
@@ -465,7 +483,33 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                     ]),
                     Text('Adjust each frequency band to shape your sound',
                       style: const TextStyle(color: muted, fontSize: 11)),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
+                    DropdownButton<String>(
+                      value: selectedPreset,
+                      isExpanded: true,
+                      dropdownColor: const Color(0xFF201B13),
+                      underline: Container(height: 1, color: gold),
+                      items: presets.keys.map((name) => DropdownMenuItem(
+                        value: name,
+                        child: Text(name, style: TextStyle(color: gold)),
+                      )).toList(),
+                      onChanged: (name) async {
+                        if (name == null) return;
+                        selectedPreset = name;
+                        final profile = presets[name]!;
+                        for (var i = 0; i < params.bands.length; i++) {
+                          final sourceIndex = params.bands.length <= 1
+                              ? 2
+                              : (i * 4 / (params.bands.length - 1)).round();
+                          final gain = profile[sourceIndex].clamp(
+                            params.minDecibels, params.maxDecibels,
+                          ).toDouble();
+                          await params.bands[i].setGain(gain);
+                        }
+                        setSheetState(() {});
+                      },
+                    ),
+                    const SizedBox(height: 8),
                     Expanded(
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
