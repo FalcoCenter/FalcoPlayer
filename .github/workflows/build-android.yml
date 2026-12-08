@@ -197,7 +197,7 @@ jobs:
                   additions.append("            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'")
 
           if additions:
-              source = source[:end] + "\\n" + "\\n".join(additions) + "\\n        " + source[end:]
+              source = source[:end] + chr(10) + chr(10).join(additions) + chr(10) + "        " + source[end:]
               gradle.write_text(source)
           print(f"Enabled R8 code shrinking and Android resource shrinking in {gradle}")
           PY
