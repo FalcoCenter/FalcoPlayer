@@ -158,7 +158,7 @@ jobs:
           xml = manifest.read_text()
           permission = '<uses-permission android:name="android.permission.RECORD_AUDIO"/>'
           if permission not in xml:
-              xml = xml.replace('<application', permission + '\\n    <application', 1)
+              xml = xml.replace('<application', permission + '\n    <application', 1)
           xml = xml.replace('android:name="com.ryanheise.audioservice.AudioServiceActivity"', 'android:name=".MainActivity"')
           manifest.write_text(xml)
 
@@ -166,7 +166,7 @@ jobs:
           if not candidates:
               raise SystemExit("Generated Kotlin MainActivity.kt was not found")
           activity = candidates[0]
-          package = re.search(r"(?m)^package\\s+([\\w.]+)", activity.read_text())
+          package = re.search(r"(?m)^package\s+([\w.]+)", activity.read_text())
           if not package:
               raise SystemExit("Cannot read generated MainActivity package")
           package_line = f"package {package.group(1)}"
@@ -175,8 +175,7 @@ jobs:
           import android.media.audiofx.Visualizer
           import android.os.Handler
           import android.os.Looper
-          import io.flutter.embedding.android.FlutterActivity
-          import io.flutter.embedding.android.FlutterEngine
+          import io.flutter.embedding.engine.FlutterEngine
           import io.flutter.plugin.common.EventChannel
           import io.flutter.plugin.common.MethodChannel
           import com.ryanheise.audioservice.AudioServiceActivity
