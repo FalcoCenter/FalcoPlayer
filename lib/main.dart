@@ -19,6 +19,13 @@ final ValueNotifier<Locale> falcoLocale = ValueNotifier<Locale>(const Locale('ar
 String falcoText(String arabic, String english) =>
     falcoLocale.value.languageCode == 'ar' ? arabic : english;
 
+// Keep the audio engine alive independently of the screen widget lifecycle.
+// This prevents a route/activity rebuild from disposing the media session mid-playback.
+final AndroidEqualizer _falcoEqualizer = AndroidEqualizer();
+final AudioPlayer _falcoPlayer = AudioPlayer(
+  audioPipeline: AudioPipeline(androidAudioEffects: [_falcoEqualizer]),
+);
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await JustAudioBackground.init(
@@ -126,10 +133,8 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
   }
 
   final OnAudioQuery _audioQuery = OnAudioQuery();
-  late final AndroidEqualizer _equalizer = AndroidEqualizer();
-  late final AudioPlayer _player = AudioPlayer(
-    audioPipeline: AudioPipeline(androidAudioEffects: [_equalizer]),
-  );
+  AndroidEqualizer get _equalizer => _falcoEqualizer;
+  AudioPlayer get _player => _falcoPlayer;
   final List<_FalcoTrack> _tracks = [];
   final List<_FalcoTrack> _libraryTracks = [];
   bool _loadingFiles = false;
@@ -552,7 +557,8 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
     _visualizerSubscription?.cancel();
     _audioFrameController.close();
     _falcoVisualizerMethods.invokeMethod<void>('detach').catchError((_) {});
-    _player.dispose();
+    // Do not dispose the shared AudioPlayer here: the Android media session and
+    // foreground playback service must outlive this screen widget.
     super.dispose();
   }
 
@@ -563,7 +569,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
         tag: MediaItem(
           id: track.path,
           title: track.title,
-          album: 'FALCO PLAYER',
+          album: falcoText('مشغل فالكو','FALCO PLAYER'),
           artist: track.artist.isEmpty ? falcoText('موسيقى محلية', 'Local music') : track.artist,
         ),
       );
@@ -769,7 +775,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                   TextButton(onPressed: () {
                     Navigator.pop(sheetContext);
                     _playTracks(tracks);
-                  }, child: Text('PLAY ALL', style: TextStyle(color: gold))),
+                  }, child: Text(falcoText('تشغيل الكل','PLAY ALL'), style: TextStyle(color: gold))),
                 ]),
               ),
               const Divider(color: Color(0xFF39342B), height: 1),
@@ -866,7 +872,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                 child: Column(
                   children: [
                     Row(children: [
-                      Expanded(child: Text('FALCO EQUALIZER',
+                      Expanded(child: Text(falcoText('معادل الصوت FALCO','FALCO EQUALIZER'),
                         style: TextStyle(color: gold, fontWeight: FontWeight.w800, letterSpacing: 2))),
                       Switch(
                         value: _equalizer.enabled,
@@ -878,7 +884,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                         },
                       ),
                     ]),
-                    Text('Adjust each frequency band to shape your sound',
+                    Text(falcoText('اضبط نطاقات التردد لتشكيل الصوت','Adjust each frequency band to shape your sound'),
                       style: const TextStyle(color: muted, fontSize: 11)),
                     const SizedBox(height: 8),
                     DropdownButton<String>(
@@ -969,7 +975,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                         setSheetState(() {});
                       },
                       icon: Icon(Icons.restart_alt, color: gold),
-                      label: Text('RESET EQUALIZER', style: TextStyle(color: gold)),
+                      label: Text(falcoText('إعادة ضبط المعادل','RESET EQUALIZER'), style: TextStyle(color: gold)),
                     ),
                   ],
                 ),
