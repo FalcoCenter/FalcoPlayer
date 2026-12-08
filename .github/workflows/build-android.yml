@@ -166,10 +166,9 @@ jobs:
           if not candidates:
               raise SystemExit("Generated Kotlin MainActivity.kt was not found")
           activity = candidates[0]
-          package = re.search(r"(?m)^package\s+([\w.]+)", activity.read_text())
-          if not package:
+          package_line = next((line.strip() for line in activity.read_text().splitlines() if line.strip().startswith("package ")), None)
+          if not package_line:
               raise SystemExit("Cannot read generated MainActivity package")
-          package_line = f"package {package.group(1)}"
           code = r'''PACKAGE_LINE
 
           import android.media.audiofx.Visualizer
