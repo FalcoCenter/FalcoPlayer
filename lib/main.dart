@@ -15,6 +15,9 @@ import 'package:flutter/services.dart';
 
 const MethodChannel _falcoVisualizerMethods = MethodChannel('com.falcocenter.falco_player/visualizer');
 const EventChannel _falcoVisualizerEvents = EventChannel('com.falcocenter.falco_player/visualizer_events');
+final ValueNotifier<Locale> falcoLocale = ValueNotifier<Locale>(const Locale('ar'));
+String falcoText(String arabic, String english) =>
+    falcoLocale.value.languageCode == 'ar' ? arabic : english;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,8 +33,15 @@ class FalcoPlayerApp extends StatelessWidget {
   const FalcoPlayerApp({super.key});
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
+  Widget build(BuildContext context) => ValueListenableBuilder<Locale>(
+        valueListenable: falcoLocale,
+        builder: (context, locale, _) => MaterialApp(
+        locale: locale,
         title: 'FALCO PLAYER',
+        builder: (context, child) => Directionality(
+          textDirection: locale.languageCode == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+          child: child ?? const SizedBox.shrink(),
+        ),
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
           brightness: Brightness.dark,
@@ -44,7 +54,7 @@ class FalcoPlayerApp extends StatelessWidget {
           useMaterial3: true,
         ),
         home: const PlayerHomePage(),
-      );
+      ));
 }
 
 class PlayerHomePage extends StatefulWidget {
@@ -58,6 +68,73 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
   static const muted = Color(0xFF9B9589);
   _FalcoPalette _palette = _FalcoPalette.royal;
   Color get gold => _palette.accent;
+
+  Future<void> _loadAppearancePreferences() async {
+    final prefs = await SharedPreferences.getInstance();
+    final language = prefs.getString('falco_language') ?? 'ar';
+    falcoLocale.value = Locale(language);
+    final accent = prefs.getInt('falco_custom_accent');
+    if (accent != null && mounted) {
+      final color = Color(accent);
+      setState(() => _palette = _FalcoPalette(
+        'Custom', color, HSLColor.fromColor(color).withLightness(.075).toColor()));
+    }
+  }
+
+  Future<void> _setLanguage(String language) async {
+    falcoLocale.value = Locale(language);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('falco_language', language);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _showColorPicker() async {
+    Color selected = _palette.accent;
+    final picked = await showDialog<Color>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          backgroundColor: const Color(0xFF17130D),
+          title: Text(falcoText('اختر لون الواجهة','Choose interface color'),
+              style: TextStyle(color: selected)),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(height: 64, decoration: BoxDecoration(
+              color: selected, borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Colors.white54))),
+            const SizedBox(height: 14),
+            for (final channel in ['R', 'G', 'B'])
+              Row(children: [
+                SizedBox(width: 22, child: Text(channel)),
+                Expanded(child: Slider(
+                  min: 0, max: 255, divisions: 255,
+                  value: channel == 'R' ? selected.red.toDouble()
+                      : channel == 'G' ? selected.green.toDouble() : selected.blue.toDouble(),
+                  onChanged: (value) => setDialogState(() {
+                    selected = Color.fromARGB(255,
+                      channel == 'R' ? value.round() : selected.red,
+                      channel == 'G' ? value.round() : selected.green,
+                      channel == 'B' ? value.round() : selected.blue);
+                  }),
+                )),
+                SizedBox(width: 30, child: Text(
+                  (channel == 'R' ? selected.red : channel == 'G' ? selected.green : selected.blue).toString())),
+              ]),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext),
+              child: Text(falcoText('إلغاء','Cancel'))),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, selected),
+              child: Text(falcoText('اعتماد اللون','Apply color'))),
+          ],
+        ),
+      ),
+    );
+    if (picked == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('falco_custom_accent', picked.value);
+    _chooseTheme(_FalcoPalette('Custom', picked,
+      HSLColor.fromColor(picked).withLightness(.075).toColor()));
+  }
 
   final OnAudioQuery _audioQuery = OnAudioQuery();
   late final AndroidEqualizer _equalizer = AndroidEqualizer();
@@ -186,47 +263,61 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: const Color(0xFF11100E),
+      isScrollControlled: true,
       builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 18, 18, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text('اختيار الثيم', textAlign: TextAlign.center,
-                style: TextStyle(color: Color(0xFFD7B15E), fontSize: 18, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 14),
-              _themeTile(sheetContext, 'الملكي الأصلي', _FalcoPalette.royal),
-              _themeTile(sheetContext, 'أسود', _FalcoPalette.black),
-              _themeTile(sheetContext, 'أزرق', _FalcoPalette.blue),
-              _themeTile(sheetContext, 'أبيض', _FalcoPalette.white),
-              _themeTile(sheetContext, 'ذهبي', _FalcoPalette.gold),
-              _themeTile(sheetContext, 'أحمر', _FalcoPalette.red),
-              ListTile(
-                leading: Icon(Icons.wallpaper, color: gold),
-                title: const Text('اختيار صورة كخلفية مخصصة'),
-                subtitle: const Text('تظل محفوظة بعد إغلاق التطبيق'),
-                onTap: () { Navigator.pop(sheetContext); _pickCustomBackground(); },
-              ),
-              if (_customBackgroundPath != null)
+        child: StatefulBuilder(
+          builder: (context, refreshSheet) => SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(falcoText('المظهر واللغة','Appearance & Language'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: gold, fontSize: 18, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 12),
+                Text(falcoText('ألوان جاهزة','Preset colors'),
+                  style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.bold)),
+                _themeTile(sheetContext, falcoText('الملكي الأصلي','Royal'), _FalcoPalette.royal),
+                _themeTile(sheetContext, falcoText('أسود','Black'), _FalcoPalette.black),
+                _themeTile(sheetContext, falcoText('أزرق','Blue'), _FalcoPalette.blue),
+                _themeTile(sheetContext, falcoText('أبيض','White'), _FalcoPalette.white),
+                _themeTile(sheetContext, falcoText('ذهبي','Gold'), _FalcoPalette.gold),
+                _themeTile(sheetContext, falcoText('أحمر','Red'), _FalcoPalette.red),
                 ListTile(
-                  leading: Icon(Icons.restore, color: gold),
-                  title: const Text('استعادة الخلفية الأصلية'),
-                  onTap: () { Navigator.pop(sheetContext); _resetCustomBackground(); },
+                  leading: Icon(Icons.color_lens_outlined, color: gold),
+                  title: Text(falcoText('اختيار لون مخصص','Choose custom color')),
+                  subtitle: Text(falcoText('اختر أي لون باستخدام منتقي RGB','Pick any color with the RGB color picker')),
+                  onTap: () { Navigator.pop(sheetContext); _showColorPicker(); },
                 ),
-              ListTile(
-                leading: const Icon(Icons.auto_awesome, color: Color(0xFFD7B15E)),
-                title: const Text('خليط عشوائي جديد كل مرة'),
-                subtitle: const Text('يمزج لون الخلفية مع لون اللمسات بشكل مختلف'),
-                onTap: () {
-                  const accents = [Color(0xFFD7B15E), Color(0xFF3F8CFF), Color(0xFFF4F4F4), Color(0xFFE34B4B), Color(0xFFB68A38)];
-                  const backs = [Color(0xFF050505), Color(0xFF07172B), Color(0xFF202020), Color(0xFF160909), Color(0xFF282016)];
-                  final random = math.Random();
-                  _chooseTheme(_FalcoPalette('خليط عشوائي', accents[random.nextInt(accents.length)], backs[random.nextInt(backs.length)]));
-                  Navigator.pop(sheetContext);
-                },
-              ),
-            ],
+                const Divider(color: Color(0xFF39342B)),
+                Text(falcoText('لغة التطبيق','App language'),
+                  style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.bold)),
+                RadioListTile<String>(
+                  value: 'ar', groupValue: falcoLocale.value.languageCode,
+                  activeColor: gold, title: const Text('العربية'),
+                  onChanged: (value) { if (value != null) { _setLanguage(value); refreshSheet(() {}); } },
+                ),
+                RadioListTile<String>(
+                  value: 'en', groupValue: falcoLocale.value.languageCode,
+                  activeColor: gold, title: const Text('English'),
+                  onChanged: (value) { if (value != null) { _setLanguage(value); refreshSheet(() {}); } },
+                ),
+                const Divider(color: Color(0xFF39342B)),
+                ListTile(
+                  leading: Icon(Icons.wallpaper, color: gold),
+                  title: Text(falcoText('اختيار صورة كخلفية مخصصة','Choose custom background image')),
+                  subtitle: Text(falcoText('تظل محفوظة بعد إغلاق التطبيق','Saved after closing the app')),
+                  onTap: () { Navigator.pop(sheetContext); _pickCustomBackground(); },
+                ),
+                if (_customBackgroundPath != null)
+                  ListTile(
+                    leading: Icon(Icons.restore, color: gold),
+                    title: Text(falcoText('استعادة الخلفية الأصلية','Restore default background')),
+                    onTap: () { Navigator.pop(sheetContext); _resetCustomBackground(); },
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -409,6 +500,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
   void initState() {
     super.initState();
     _loadCustomBackground();
+    _loadAppearancePreferences();
     _requestNotificationPermission();
     _visualizerSubscription = _falcoVisualizerEvents.receiveBroadcastStream().listen((event) {
       if (event is Map) {
