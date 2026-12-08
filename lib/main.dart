@@ -112,7 +112,7 @@ class PlayerHomePage extends StatefulWidget {
   State<PlayerHomePage> createState() => _PlayerHomePageState();
 }
 
-class _PlayerHomePageState extends State<PlayerHomePage> {
+class _PlayerHomePageState extends State<PlayerHomePage> with WidgetsBindingObserver {
   static const muted = Color(0xFF9B9589);
   _FalcoPalette _palette = _FalcoPalette.royal;
   Color get gold => _palette.accent;
@@ -193,6 +193,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
   Timer? _playbackSaveTimer;
   bool _restoringPlayback = false;
   bool _playbackSaveInProgress = false;
+  bool _playbackSavePending = false;
 
   void _schedulePlaybackSave() {
     if (_restoringPlayback || _tracks.isEmpty) return;
@@ -204,6 +205,11 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
 
   Future<void> _savePlaybackState() async {
     if (_restoringPlayback || _tracks.isEmpty) return;
+    if (_playbackSaveInProgress) {
+      _playbackSavePending = true;
+      return;
+    }
+    _playbackSaveInProgress = true;
     try {
       final prefs = await SharedPreferences.getInstance();
       final currentIndex = _player.currentIndex ?? 0;
@@ -228,6 +234,12 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
           'playing=${_player.playing} positionMs=${_player.position.inMilliseconds}');
     } catch (error, stackTrace) {
       debugPrint('[FALCO][SESSION][SAVE_ERROR] $error\\n$stackTrace');
+    } finally {
+      _playbackSaveInProgress = false;
+      if (_playbackSavePending) {
+        _playbackSavePending = false;
+        _schedulePlaybackSave();
+      }
     }
   }
 
@@ -586,6 +598,8 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    debugPrint('[FALCO][APP] player page initialized');
     _loadCustomBackground();
     _loadAppearancePreferences();
     _requestNotificationPermission();
@@ -606,6 +620,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
     }, onError: (_) {});
     _audioSessionSubscription = _player.androidAudioSessionIdStream.listen((sessionId) {
       _lastAudioSessionId = sessionId;
+      debugPrint('[FALCO][AUDIO_SESSION] id=$sessionId');
       _attachedSessionId = null;
       if (sessionId != null && _audioAnalysisPermissionGranted) {
         unawaited(_attachVisualizer(sessionId));
@@ -618,7 +633,12 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
     });
     _player.positionStream.listen((_) => _schedulePlaybackSave());
     _player.currentIndexStream.listen((_) => _schedulePlaybackSave());
-    _player.playerStateStream.listen((_) => _schedulePlaybackSave());
+    _player.playerStateStream.listen((state) {
+      _schedulePlaybackSave();
+      debugPrint('[FALCO][PLAYER_STATE] playing=${state.playing} processing=${state.processingState} index=${_player.currentIndex} positionMs=${_player.position.inMilliseconds}');
+    }, onError: (Object error, StackTrace stackTrace) {
+      debugPrint('[FALCO][PLAYER_STATE][STREAM_ERROR] $error\\n$stackTrace');
+    });
     _player.shuffleModeEnabledStream.listen((value) {
       if (mounted) setState(() => _shuffle = value);
       _schedulePlaybackSave();
@@ -628,14 +648,29 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
       if (mounted) setState(() => _loopMode = value);
     });
     _player.errorStream.listen((error) {
-      if (mounted) {
-        setState(() => _error = error.message);
-      }
+      debugPrint('[FALCO][PLAYER][ERROR_STREAM] code=${error.code} message=${error.message}');
+      if (mounted) setState(() => _error = error.message);
+    }, onError: (Object error, StackTrace stackTrace) {
+      debugPrint('[FALCO][PLAYER][ERROR_STREAM_FAILURE] $error\\n$stackTrace');
     });
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    debugPrint('[FALCO][APP_LIFECYCLE] state=$state playing=${_player.playing} processing=${_player.processingState} index=${_player.currentIndex} sessionId=$_lastAudioSessionId');
+    if (Platform.isAndroid) {
+      _falcoVisualizerMethods.invokeMapMethod<String, dynamic>('mediaServiceStatus')
+          .then((status) => debugPrint('[FALCO][ANDROID_MEDIA_SERVICE] lifecycle=$state status=$status'))
+          .catchError((error) => debugPrint('[FALCO][ANDROID_MEDIA_SERVICE][QUERY_ERROR] $error'));
+    }
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive || state == AppLifecycleState.detached) {
+      _schedulePlaybackSave();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _playbackSaveTimer?.cancel();
     unawaited(_savePlaybackState());
     _audioSessionSubscription?.cancel();
@@ -1135,10 +1170,17 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
       await _chooseMusic();
       return;
     }
-    if (_player.playing) {
-      await _player.pause();
-    } else {
-      await _player.play();
+    try {
+      if (_player.playing) {
+        await _player.pause();
+        debugPrint('[FALCO][PLAYBACK] pause_completed');
+      } else {
+        await _player.play();
+        debugPrint('[FALCO][PLAYBACK] play_completed');
+      }
+    } catch (error, stackTrace) {
+      debugPrint('[FALCO][PLAYBACK][TOGGLE_ERROR] $error\\n$stackTrace');
+      if (mounted) setState(() => _error = error.toString());
     }
   }
 
