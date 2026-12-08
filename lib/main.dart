@@ -1486,9 +1486,9 @@ class _SpectrumBars extends StatelessWidget {
         return Container(
           width: 3, height: height, margin: const EdgeInsets.symmetric(horizontal: 2),
           decoration: BoxDecoration(
-            color: accent.withValues(alpha: .38 + value * .62),
+            color: active ? HSVColor.fromAHSV(1, (28 + i * 9 + value * 55) % 360, .82, .72 + value * .28).toColor() : accent.withValues(alpha: .28),
             borderRadius: BorderRadius.circular(4),
-            boxShadow: active && value > .15 ? [BoxShadow(color: accent.withValues(alpha: value * .4), blurRadius: 5)] : null,
+            boxShadow: active && value > .15 ? [BoxShadow(color: HSVColor.fromAHSV(.72, (28 + i * 9 + value * 55) % 360, .9, 1).toColor(), blurRadius: 5 + value * 5)] : null,
           ),
         );
       }),
@@ -1506,6 +1506,12 @@ class _AudioVisualizerPainter extends CustomPainter {
   final int style;
   final _AudioFrame frame;
 
+  Color _liveColor(double energy, int index, {double alpha = 1}) {
+    if (!active) return accent.withValues(alpha: alpha);
+    final hue = (28 + index * 17 + energy * 115 + phase * 18) % 360;
+    return HSVColor.fromAHSV(alpha, hue, .78 + energy * .2, .72 + energy * .28).toColor();
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height * .48);
@@ -1518,7 +1524,7 @@ class _AudioVisualizerPainter extends CustomPainter {
         final paint = Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = ring == 0 ? 1.8 : 1
-          ..color = accent.withValues(alpha: active ? (.34 - ring * (style == 2 ? .035 : .06)).clamp(.08, .4) : .12);
+          ..color = _liveColor(bandValue, ring * 7, alpha: active ? (.34 - ring * (style == 2 ? .035 : .06)).clamp(.08, .4) : .12);
         canvas.drawCircle(center, baseRadius + ring * (style == 2 ? 9 : 12) + wave, paint);
       }
     }
@@ -1530,7 +1536,7 @@ class _AudioVisualizerPainter extends CustomPainter {
         final energy = active ? (localBand * .7 + frame.bass * .3) : 0.0;
         final orbit = baseRadius + 18 + energy * (style == 3 ? 26 : 15);
         final point = Offset(center.dx + math.cos(angle) * orbit, center.dy + math.sin(angle) * orbit);
-        final particlePaint = Paint()..color = accent.withValues(alpha: active ? (.35 + energy * .65) : .32);
+        final particlePaint = Paint()..color = _liveColor(energy, i, alpha: active ? (.35 + energy * .65) : .32);
         canvas.drawCircle(point, style == 3 ? 1.2 + energy * 2.8 : 1.2 + energy * 1.5, particlePaint);
       }
     }
@@ -1540,7 +1546,7 @@ class _AudioVisualizerPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
         ..strokeCap = StrokeCap.round
-        ..color = accent.withValues(alpha: .82);
+        ..color = _liveColor(frame.bass, 12, alpha: .9);
       final path = Path();
       for (var i = 0; i < frame.bands.length; i++) {
         final x = size.width * i / (frame.bands.length - 1);
@@ -1550,7 +1556,7 @@ class _AudioVisualizerPainter extends CustomPainter {
       canvas.drawPath(path, wavePaint);
     }
     if (style == 0 && active && bassPulse > 0) {
-      final glow = Paint()..color = accent.withValues(alpha: (frame.bass * .14).clamp(0, .14).toDouble())..maskFilter = const MaskFilter.blur(BlurStyle.normal, 20);
+      final glow = Paint()..color = _liveColor(frame.bass, 3, alpha: (frame.bass * .22).clamp(0, .22).toDouble())..maskFilter = const MaskFilter.blur(BlurStyle.normal, 20);
       canvas.drawCircle(center, baseRadius * .88 + bassPulse, glow);
     }
   }
