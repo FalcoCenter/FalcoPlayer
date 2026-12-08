@@ -803,7 +803,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                               children: [
                                 Expanded(
                                   flex: compact ? 4 : 5,
-                                  child: _Artwork(accent: gold),
+                                  child: _Artwork(accent: gold, playingStream: _player.playingStream),
                                 ),
                                 SizedBox(height: compact ? 12 : 20),
                                 _playerControls(),
@@ -1104,12 +1104,6 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
         children: [
-          IconButton(
-            onPressed: onThemes,
-            tooltip: 'Themes',
-            icon: Icon(Icons.palette_outlined, color: accent, size: 25),
-          ),
-          const SizedBox(width: 4),
           Image.asset(
             'assets/images/falco_logo.png',
             width: 58,
@@ -1130,8 +1124,8 @@ class _Header extends StatelessWidget {
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                SizedBox(height: 4),
-                Text(
+                const SizedBox(height: 4),
+                const Text(
                   'YOUR MUSIC. YOUR CONTROL.',
                   style: TextStyle(
                     color: Color(0xFFC1B9A9),
@@ -1142,64 +1136,276 @@ class _Header extends StatelessWidget {
               ],
             ),
           ),
+          IconButton(
+            onPressed: onThemes,
+            tooltip: 'Themes',
+            icon: Icon(Icons.palette_outlined, color: accent, size: 27),
+          ),
         ],
       );
 }
 
-class _Artwork extends StatelessWidget {
-  const _Artwork({required this.accent});
+class _Artwork extends StatefulWidget {
+  const _Artwork({required this.accent, required this.playingStream});
   final Color accent;
+  final Stream<bool> playingStream;
 
   @override
-  Widget build(BuildContext context) => Container(
-        width: double.infinity,
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: accent.withValues(alpha: .5)),
-          boxShadow: [
-            BoxShadow(
-              color: accent.withValues(alpha: .12),
-              blurRadius: 30,
-              spreadRadius: 1,
-            ),
-          ],
-        ),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Image.asset(
-              'assets/images/falco_artwork.png',
-              fit: BoxFit.cover,
-              alignment: Alignment.topCenter,
-            ),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Colors.transparent, Color(0xAA080706)],
-                ),
-              ),
-            ),
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 18),
-                child: Text(
-                  'THE ROYAL SOUND',
-                  style: TextStyle(
-                    color: accent,
-                    fontSize: 10,
-                    letterSpacing: 4,
-                    fontWeight: FontWeight.w700,
+  State<_Artwork> createState() => _ArtworkState();
+}
+
+class _ArtworkState extends State<_Artwork> with SingleTickerProviderStateMixin {
+  late final AnimationController _motion;
+  StreamSubscription<bool>? _playingSubscription;
+  bool _playing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _motion = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 8),
+    );
+    _playingSubscription = widget.playingStream.listen((playing) {
+      if (!mounted) return;
+      setState(() => _playing = playing);
+      if (playing) {
+        _motion.repeat();
+      } else {
+        _motion.stop();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _playingSubscription?.cancel();
+    _motion.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) {
+          final side = math.min(constraints.maxWidth, constraints.maxHeight);
+          final discSize = side * .68;
+          return AnimatedBuilder(
+            animation: _motion,
+            builder: (context, child) => Stack(
+              alignment: Alignment.center,
+              children: [
+                CustomPaint(
+                  size: Size.infinite,
+                  painter: _AudioVisualizerPainter(
+                    accent: widget.accent,
+                    phase: _motion.value * math.pi * 2,
+                    active: _playing,
                   ),
                 ),
-              ),
+                Positioned(
+                  top: 2,
+                  child: Text(
+                    'FALCO • ROYAL AUDIO',
+                    style: TextStyle(
+                      color: widget.accent.withValues(alpha: .85),
+                      fontSize: 9,
+                      letterSpacing: 3,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                Transform.rotate(
+                  angle: _playing ? _motion.value * math.pi * 2 : 0,
+                  child: Container(
+                    width: discSize,
+                    height: discSize,
+                    padding: EdgeInsets.all(discSize * .075),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: const RadialGradient(
+                        colors: [
+                          Color(0xFF38332A),
+                          Color(0xFF111111),
+                          Color(0xFF030303),
+                        ],
+                        stops: [0, .58, 1],
+                      ),
+                      border: Border.all(
+                        color: widget.accent.withValues(alpha: .9),
+                        width: 2,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: widget.accent.withValues(alpha: .24),
+                          blurRadius: 28,
+                          spreadRadius: 3,
+                        ),
+                      ],
+                    ),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        for (var i = 0; i < 5; i++)
+                          Container(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: .07 + i * .012),
+                                width: 1,
+                              ),
+                            ),
+                          ),
+                        ClipOval(
+                          child: Image.asset(
+                            'assets/images/falco_artwork.png',
+                            width: discSize * .76,
+                            height: discSize * .76,
+                            fit: BoxFit.cover,
+                            alignment: Alignment.topCenter,
+                          ),
+                        ),
+                        Container(
+                          width: discSize * .76,
+                          height: discSize * .76,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: widget.accent, width: 2.2),
+                            boxShadow: [
+                              BoxShadow(
+                                color: widget.accent.withValues(alpha: .28),
+                                blurRadius: 18,
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          width: 9,
+                          height: 9,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: widget.accent,
+                            border: Border.all(color: Colors.black, width: 2),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Positioned(
+                  bottom: 8,
+                  left: 0,
+                  right: 0,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _SpectrumBars(
+                        phase: _motion.value * math.pi * 2,
+                        accent: widget.accent,
+                        active: _playing,
+                      ),
+                      const SizedBox(height: 7),
+                      Text(
+                        _playing ? 'NOW IN MOTION' : 'THE ROYAL SOUND',
+                        style: TextStyle(
+                          color: widget.accent,
+                          fontSize: 9,
+                          letterSpacing: 3.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ],
+          );
+        },
+      );
+}
+
+class _SpectrumBars extends StatelessWidget {
+  const _SpectrumBars({
+    required this.phase,
+    required this.accent,
+    required this.active,
+  });
+  final double phase;
+  final Color accent;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: 34,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: List.generate( thirtyBars, (i) {
+            final wave = math.sin(phase * 2.2 + i * .72).abs();
+            final envelope = math.sin(i / thirtyBars * math.pi).abs();
+            final height = active ? 5 + wave * envelope * 27 : 4 + envelope * 5;
+            return Container(
+              width: 3,
+              height: height,
+              margin: const EdgeInsets.symmetric(horizontal: 2),
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: .45 + envelope * .55),
+                borderRadius: BorderRadius.circular(4),
+                boxShadow: active
+                    ? [BoxShadow(color: accent.withValues(alpha: .35), blurRadius: 5)]
+                    : null,
+              ),
+            );
+          }),
         ),
       );
+}
+
+const int thirtyBars = 30;
+
+class _AudioVisualizerPainter extends CustomPainter {
+  _AudioVisualizerPainter({
+    required this.accent,
+    required this.phase,
+    required this.active,
+  });
+  final Color accent;
+  final double phase;
+  final bool active;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height * .48);
+    final baseRadius = math.min(size.width, size.height) * .36;
+    final pulse = active ? (math.sin(phase * 2).abs() * 8) : 0.0;
+    for (var ring = 0; ring < 3; ring++) {
+      final paint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = ring == 0 ? 1.8 : 1
+        ..color = accent.withValues(alpha: active ? .28 - ring * .06 : .12);
+      canvas.drawCircle(
+        center,
+        baseRadius + ring * 12 + pulse * (ring + 1) / 3,
+        paint,
+      );
+    }
+
+    final particlePaint = Paint()..color = accent.withValues(alpha: active ? .8 : .32);
+    for (var i = 0; i < 32; i++) {
+      final angle = (math.pi * 2 * i / 32) + (active ? phase * .18 : 0);
+      final orbit = baseRadius + 18 + (active ? math.sin(phase * 2 + i) * 7 : 0);
+      final point = Offset(
+        center.dx + math.cos(angle) * orbit,
+        center.dy + math.sin(angle) * orbit,
+      );
+      canvas.drawCircle(point, i % 4 == 0 ? 2.2 : 1.2, particlePaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _AudioVisualizerPainter oldDelegate) =>
+      oldDelegate.phase != phase ||
+      oldDelegate.accent != accent ||
+      oldDelegate.active != active;
 }
 
 
