@@ -221,11 +221,11 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
       if (event is Map) {
         final rawBands = event['bands'];
         final bands = rawBands is List
-            ? rawBands.map((value) => (value as num).toDouble().clamp(0.0, 1.0)).toList()
+            ? rawBands.map((value) => (value as num).toDouble().clamp(0.0, 1.0).toDouble()).toList()
             : List<double>.filled(thirtyBars, 0);
         final frame = _AudioFrame(
           bands: bands,
-          bass: ((event['bass'] as num?)?.toDouble() ?? 0).clamp(0.0, 1.0),
+          bass: ((event['bass'] as num?)?.toDouble() ?? 0).clamp(0.0, 1.0).toDouble(),
           mid: ((event['mid'] as num?)?.toDouble() ?? 0).clamp(0.0, 1.0),
           treble: ((event['treble'] as num?)?.toDouble() ?? 0).clamp(0.0, 1.0),
         );
@@ -1460,7 +1460,7 @@ class _AudioVisualizerPainter extends CustomPainter {
     final bassPulse = active ? frame.bass * 24 : 0.0;
     if (style == 0 || style == 2) {
       for (var ring = 0; ring < (style == 2 ? 6 : 3); ring++) {
-        final bandValue = frame.bands[(ring * 4).clamp(0, frame.bands.length - 1)];
+        final bandValue = frame.bands[(ring * 4).clamp(0, frame.bands.length - 1).toInt()];
         final wave = active ? bandValue * (style == 2 ? 18 : 12) + frame.bass * 8 : 0.0;
         final paint = Paint()
           ..style = PaintingStyle.stroke
@@ -1473,7 +1473,7 @@ class _AudioVisualizerPainter extends CustomPainter {
     if (style == 0 || style == 3) {
       for (var i = 0; i < (style == 3 ? 72 : 32); i++) {
         final angle = (math.pi * 2 * i / (style == 3 ? 72 : 32)) + (active ? phase * (style == 3 ? .32 : .18) : 0);
-        final localBand = frame.bands[(i * frame.bands.length ~/ (style == 3 ? 72 : 32)).clamp(0, frame.bands.length - 1)];
+        final localBand = frame.bands[(i * frame.bands.length ~/ (style == 3 ? 72 : 32)).clamp(0, frame.bands.length - 1).toInt()];
         final energy = active ? (localBand * .7 + frame.bass * .3) : 0.0;
         final orbit = baseRadius + 18 + energy * (style == 3 ? 26 : 15);
         final point = Offset(center.dx + math.cos(angle) * orbit, center.dy + math.sin(angle) * orbit);
@@ -1497,7 +1497,7 @@ class _AudioVisualizerPainter extends CustomPainter {
       canvas.drawPath(path, wavePaint);
     }
     if (style == 0 && active && bassPulse > 0) {
-      final glow = Paint()..color = accent.withValues(alpha: (frame.bass * .14).clamp(0, .14))..maskFilter = const MaskFilter.blur(BlurStyle.normal, 20);
+      final glow = Paint()..color = accent.withValues(alpha: (frame.bass * .14).clamp(0, .14).toDouble())..maskFilter = const MaskFilter.blur(BlurStyle.normal, 20);
       canvas.drawCircle(center, baseRadius * .88 + bassPulse, glow);
     }
   }
