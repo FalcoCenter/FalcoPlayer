@@ -27,7 +27,6 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/images/player_screen.png
     - assets/images/falco_artwork.png
     - assets/images/falco_logo.png
 
