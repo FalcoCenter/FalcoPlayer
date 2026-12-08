@@ -146,6 +146,62 @@ jobs:
           p.write_text(s)
           PY
 
+      - name: Enable Android release code and resource shrinking
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          candidates = [Path("android/app/build.gradle.kts"), Path("android/app/build.gradle")]
+          gradle = next((p for p in candidates if p.exists()), None)
+          if gradle is None:
+              raise SystemExit("Generated Android app Gradle file was not found")
+
+          source = gradle.read_text()
+          is_kts = gradle.suffix == ".kts"
+          match = re.search(r"(?m)^\\s*release\\s*\\{", source)
+          if not match:
+              raise SystemExit("Could not find release buildType; refusing unsafe Gradle rewrite")
+
+          start = source.find("{", match.start())
+          depth = 0
+          end = None
+          for i in range(start, len(source)):
+              if source[i] == "{":
+                  depth += 1
+              elif source[i] == "}":
+                  depth -= 1
+                  if depth == 0:
+                      end = i
+                      break
+          if end is None:
+              raise SystemExit("Could not find end of release buildType")
+
+          block = source[start + 1:end]
+          if is_kts:
+              additions = []
+              if "isMinifyEnabled" not in block:
+                  additions.append("            isMinifyEnabled = true")
+              if "isShrinkResources" not in block:
+                  additions.append("            isShrinkResources = true")
+              if "proguardFiles" not in block:
+                  additions.append('            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")')
+          else:
+              additions = []
+              if "minifyEnabled" not in block:
+                  additions.append("            minifyEnabled true")
+              if "shrinkResources" not in block:
+                  additions.append("            shrinkResources true")
+              if "proguardFiles" not in block:
+                  additions.append("            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'")
+
+          if additions:
+              source = source[:end] + "\\n" + "\\n".join(additions) + "\\n        " + source[end:]
+              gradle.write_text(source)
+          print(f"Enabled R8 code shrinking and Android resource shrinking in {gradle}")
+          PY
+
       - name: Analyze
         run: flutter analyze lib --no-fatal-infos
 
