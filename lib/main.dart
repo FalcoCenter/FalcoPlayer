@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'package:on_audio_query/on_audio_query.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -167,10 +168,23 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
         onTap: () { _chooseTheme(palette); Navigator.pop(sheetContext); },
       );
 
+  Future<void> _requestNotificationPermission() async {
+    if (!Platform.isAndroid) return;
+    try {
+      final status = await Permission.notification.status;
+      if (!status.isGranted) {
+        await Permission.notification.request();
+      }
+    } catch (_) {
+      // Android versions without runtime notification permission need no prompt.
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     _loadCustomBackground();
+    _requestNotificationPermission();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadDeviceLibrary(requestPermission: true);
     });
