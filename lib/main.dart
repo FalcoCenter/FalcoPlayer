@@ -60,9 +60,15 @@ late final AudioPlayer _falcoPlayer;
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await JustAudioBackground.init(
-    androidNotificationChannelId: 'com.falcocenter.falcoplayer.audio',
-    androidNotificationChannelName: 'FALCO PLAYER',
+    // Use a fresh channel ID so Android recreates the media channel instead of
+    // reusing a previously muted/blocked channel from earlier test builds.
+    androidNotificationChannelId: 'com.falcocenter.falcoplayer.media.v2',
+    androidNotificationChannelName: 'FALCO PLAYER - تشغيل الوسائط',
+    androidNotificationChannelDescription: 'إشعار تشغيل الموسيقى وأزرار التحكم',
     androidNotificationOngoing: true,
+    // Keep the media service in foreground while paused as well. This avoids
+    // Xiaomi/Android reclaiming the service between playback state changes.
+    androidStopForegroundOnPause: false,
   );
   _falcoEqualizer = AndroidEqualizer();
   _falcoPlayer = AudioPlayer(
