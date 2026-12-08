@@ -260,12 +260,97 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
     if (!Platform.isAndroid) return;
     try {
       final status = await Permission.notification.status;
-      if (!status.isGranted) {
-        await Permission.notification.request();
-      }
+      if (!status.isGranted) await Permission.notification.request();
     } catch (_) {
       // Android versions without runtime notification permission need no prompt.
     }
+  }
+
+  Future<void> _showPermissionsSettings() async {
+    if (!Platform.isAndroid) return;
+    var mediaGranted = await _audioQuery.permissionsStatus();
+    var notificationGranted = await Permission.notification.isGranted;
+    var microphoneGranted = await Permission.microphone.isGranted;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF11100E),
+      isScrollControlled: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          Future<void> refresh() async {
+            final media = await _audioQuery.permissionsStatus();
+            final notifications = await Permission.notification.isGranted;
+            final microphone = await Permission.microphone.isGranted;
+            setSheetState(() {
+              mediaGranted = media;
+              notificationGranted = notifications;
+              microphoneGranted = microphone;
+            });
+          }
+
+          Future<void> grantRequired() async {
+            // These are the only runtime permissions Falco Player needs:
+            // local music access, live FFT analysis, and media notifications.
+            await _audioQuery.checkAndRequest();
+            await _requestNotificationPermission();
+            await _requestAudioAnalysisPermission();
+            await refresh();
+            if (mounted) await _loadDeviceLibrary();
+          }
+
+          Widget permissionRow(String title, String description, bool granted, IconData icon) =>
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(icon, color: gold),
+                title: Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                subtitle: Text(description, style: const TextStyle(color: muted, fontSize: 11)),
+                trailing: Icon(
+                  granted ? Icons.check_circle_rounded : Icons.error_outline_rounded,
+                  color: granted ? Colors.greenAccent : Colors.orangeAccent,
+                ),
+              );
+
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('إعدادات وأذونات FALCO PLAYER',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: gold, fontSize: 17, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 6),
+                  const Text('امنح الأذونات المطلوبة فقط لتشغيل المكتبة وتحليل الصوت والإشعارات.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: muted, fontSize: 11)),
+                  const SizedBox(height: 12),
+                  permissionRow('ملفات الموسيقى', 'قراءة الأغاني والمجلدات من الهاتف', mediaGranted, Icons.library_music_rounded),
+                  permissionRow('تحليل الصوت المباشر', 'إذن الميكروفون الذي يتطلبه Android لتحليل FFT والـ Bass', microphoneGranted, Icons.graphic_eq_rounded),
+                  permissionRow('إشعارات المشغل', 'إظهار إشعار حالة التشغيل عند الحاجة', notificationGranted, Icons.notifications_active_rounded),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: grantRequired,
+                    icon: const Icon(Icons.verified_user_outlined),
+                    label: const Text('منح الأذونات المطلوبة'),
+                    style: FilledButton.styleFrom(backgroundColor: gold, foregroundColor: Colors.black),
+                  ),
+                  TextButton.icon(
+                    onPressed: () async {
+                      await openAppSettings();
+                      await refresh();
+                    },
+                    icon: Icon(Icons.settings, color: gold),
+                    label: Text('فتح إعدادات التطبيق في الهاتف', style: TextStyle(color: gold)),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   @override
@@ -793,6 +878,16 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
     }
   }
 
+  Future<void> _exitPlayer() async {
+    // Back from the player means Exit. Home and screen-lock lifecycle changes
+    // do not call this method, so playback continues in those situations.
+    try {
+      await _player.stop();
+      await _falcoVisualizerMethods.invokeMethod<void>('detach');
+    } catch (_) {}
+    await SystemNavigator.pop();
+  }
+
   Future<void> _togglePlay() async {
     if (_tracks.isEmpty) {
       await _chooseMusic();
@@ -898,7 +993,9 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return WillPopScope(
+      onWillPop: () async { await _exitPlayer(); return false; },
+      child: Scaffold(
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -931,7 +1028,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                       ),
                       child: Column(
                         children: [
-                          _Header(accent: gold, onThemes: _showThemes, onFloat: _enterPictureInPicture),
+                          _Header(accent: gold, onThemes: _showThemes, onFloat: _enterPictureInPicture, onSettings: _showPermissionsSettings),
                           SizedBox(height: compact ? 12 : 22),
                           Expanded(
                             child: Column(
@@ -970,6 +1067,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -1238,10 +1336,11 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.accent, required this.onThemes, required this.onFloat});
+  const _Header({required this.accent, required this.onThemes, required this.onFloat, required this.onSettings});
   final Color accent;
   final VoidCallback onThemes;
   final VoidCallback onFloat;
+  final VoidCallback onSettings;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -1326,7 +1425,12 @@ class _Header extends StatelessWidget {
           IconButton(
             onPressed: onThemes,
             tooltip: 'Themes',
-            icon: Icon(Icons.palette_outlined, color: accent, size: 27),
+            icon: Icon(Icons.palette_outlined, color: accent, size: 25),
+          ),
+          IconButton(
+            onPressed: onSettings,
+            tooltip: 'Settings and permissions',
+            icon: Icon(Icons.settings_rounded, color: accent, size: 24),
           ),
         ],
       );
@@ -1535,53 +1639,111 @@ class _AudioVisualizerPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height * .48);
     if (style == 4) {
-      final panelWidth = size.width * .88;
-      final panelHeight = math.min(panelWidth, size.height * .70);
-      final panel = Rect.fromCenter(center: center, width: panelWidth, height: panelHeight);
-      final radius = Radius.circular(math.min(panelWidth, panelHeight) * .075);
-      final panelPaint = Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF242018), Color(0xFF080808), Color(0xFF17130D)],
-        ).createShader(panel);
-      canvas.drawRRect(RRect.fromRectAndRadius(panel, radius), panelPaint);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(panel, radius),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.8
-          ..color = accent.withValues(alpha: .85),
+      // A floating 3D spectrum: no square panel, frame, or enclosing border.
+      final width = size.width * .84;
+      final floorY = center.dy + size.height * .27;
+      final maxHeight = size.height * .48;
+      final gap = width * .012;
+      final barWidth = (width - gap * (thirtyBars - 1)) / thirtyBars;
+      final left = (size.width - width) / 2;
+
+      final floorGlow = Paint()
+        ..shader = RadialGradient(
+          colors: [
+            accent.withValues(alpha: active ? (.12 + frame.bass * .2) : .05),
+            accent.withValues(alpha: .025),
+            Colors.transparent,
+          ],
+        ).createShader(Rect.fromCenter(
+          center: Offset(center.dx, floorY + 9),
+          width: width * 1.12,
+          height: size.height * .24,
+        ));
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(center.dx, floorY + 9), width: width * 1.12, height: size.height * .24),
+        floorGlow,
       );
-      final inner = panel.deflate(panelWidth * .045);
-      final gap = inner.width * .009;
-      final barWidth = (inner.width - gap * (thirtyBars - 1)) / thirtyBars;
-      final baseline = inner.bottom - inner.height * .08;
+
       for (var i = 0; i < thirtyBars; i++) {
-        final energy = i < frame.bands.length ? frame.bands[i] : 0.0;
-        final height = active ? inner.height * (.035 + energy * .88) : inner.height * .035;
-        final barRect = Rect.fromLTWH(
-          inner.left + i * (barWidth + gap),
-          baseline - height,
-          barWidth,
-          height,
-        );
-        final hue = (28 + i * 9 + energy * 72 + phase * 12) % 360;
-        final barColor = active
-            ? HSVColor.fromAHSV(1, hue, .84, .72 + energy * .28).toColor()
-            : accent.withValues(alpha: .35);
-        final barPaint = Paint()
-          ..color = barColor
-          ..maskFilter = active && energy > .35 ? const MaskFilter.blur(BlurStyle.normal, 3) : null;
+        final rawBand = i < frame.bands.length ? frame.bands[i] : 0.0;
+        final band = rawBand.clamp(0.0, 1.0).toDouble();
+        final bassWeight = i < 8 ? (1 - i / 10) : 0.0;
+        final midWeight = i >= 8 && i < 21 ? .18 : 0.0;
+        final trebleWeight = i >= 21 ? .16 : 0.0;
+        final bassBoost = frame.bass * bassWeight * .72;
+        final midBoost = frame.mid * midWeight;
+        final trebleBoost = frame.treble * trebleWeight;
+        final energy = active
+            ? (band * .76 + bassBoost + midBoost + trebleBoost).clamp(0.0, 1.0).toDouble()
+            : 0.0;
+        final height = size.height * (.025 + energy * .43);
+        final x = left + i * (barWidth + gap);
+        final front = Rect.fromLTWH(x, floorY - height, barWidth, height);
+        final depth = math.max(2.0, barWidth * .42);
+        final lift = math.max(3.0, depth * .85);
+        final hue = (30 + i * 8.5 + energy * 95 + phase * 9) % 360;
+        final color = active
+            ? HSVColor.fromAHSV(1, hue, .82, .72 + energy * .28).toColor()
+            : accent.withValues(alpha: .32);
+        final sideColor = Color.lerp(color, Colors.black, .48)!;
+        final topColor = Color.lerp(color, Colors.white, .62)!;
+
+        if (active && energy > .12) {
+          final glow = Paint()
+            ..color = color.withValues(alpha: .18 + energy * .24)
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, 3 + energy * 8);
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(front.inflate(1.5), Radius.circular(barWidth * .28)),
+            glow,
+          );
+        }
+
+        // Right side face creates visible extrusion and depth.
+        final side = Path()
+          ..moveTo(front.right, front.top)
+          ..lineTo(front.right + depth, front.top - lift)
+          ..lineTo(front.right + depth, floorY - lift)
+          ..lineTo(front.right, floorY)
+          ..close();
+        canvas.drawPath(side, Paint()..color = sideColor);
+
+        // Top bevel catches the moving light.
+        final top = Path()
+          ..moveTo(front.left, front.top)
+          ..lineTo(front.left + depth, front.top - lift)
+          ..lineTo(front.right + depth, front.top - lift)
+          ..lineTo(front.right, front.top)
+          ..close();
+        canvas.drawPath(top, Paint()..color = topColor.withValues(alpha: active ? .92 : .38));
+
+        final frontPaint = Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              topColor.withValues(alpha: active ? 1 : .45),
+              color,
+              sideColor,
+            ],
+          ).createShader(front);
         canvas.drawRRect(
-          RRect.fromRectAndRadius(barRect, Radius.circular(barWidth * .45)),
-          barPaint,
+          RRect.fromRectAndRadius(front, Radius.circular(barWidth * .22)),
+          frontPaint,
         );
+
+        // Thin specular edge gives each bar a polished 3D metallic finish.
+        final edge = Paint()
+          ..color = Colors.white.withValues(alpha: active ? (.10 + energy * .34) : .08)
+          ..strokeWidth = .7;
+        canvas.drawLine(Offset(front.left + .5, front.top + 2), Offset(front.left + .5, floorY - 2), edge);
       }
+
       final baselinePaint = Paint()
-        ..color = accent.withValues(alpha: .55)
-        ..strokeWidth = 1;
-      canvas.drawLine(Offset(inner.left, baseline + 3), Offset(inner.right, baseline + 3), baselinePaint);
+        ..shader = LinearGradient(
+          colors: [Colors.transparent, accent.withValues(alpha: .62), Colors.transparent],
+        ).createShader(Rect.fromLTWH(left, floorY, width, 1))
+        ..strokeWidth = 1.2;
+      canvas.drawLine(Offset(left, floorY + 2), Offset(left + width, floorY + 2), baselinePaint);
       return;
     }
     final baseRadius = (math.min(size.width, size.height) * .36).toDouble();
