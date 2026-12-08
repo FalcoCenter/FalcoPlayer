@@ -89,51 +89,40 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
   }
 
   Future<void> _showColorPicker() async {
-    Color selected = _palette.accent;
+    final initial = HSVColor.fromColor(_palette.accent);
+    double hue = initial.hue;
+    double saturation = initial.saturation;
+    double brightness = initial.value;
     final picked = await showDialog<Color>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          backgroundColor: const Color(0xFF17130D),
-          title: Text(falcoText('اختر لون الواجهة','Choose interface color'),
-              style: TextStyle(color: selected)),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            Container(height: 64, decoration: BoxDecoration(
-              color: selected, borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.white54))),
-            const SizedBox(height: 14),
-            for (final channel in ['R', 'G', 'B'])
-              Row(children: [
-                SizedBox(width: 22, child: Text(channel)),
-                Expanded(child: Slider(
-                  min: 0, max: 255, divisions: 255,
-                  value: channel == 'R' ? selected.red.toDouble()
-                      : channel == 'G' ? selected.green.toDouble() : selected.blue.toDouble(),
-                  onChanged: (value) => setDialogState(() {
-                    selected = Color.fromARGB(255,
-                      channel == 'R' ? value.round() : selected.red,
-                      channel == 'G' ? value.round() : selected.green,
-                      channel == 'B' ? value.round() : selected.blue);
-                  }),
-                )),
-                SizedBox(width: 30, child: Text(
-                  (channel == 'R' ? selected.red : channel == 'G' ? selected.green : selected.blue).toString())),
-              ]),
-          ]),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext),
-              child: Text(falcoText('إلغاء','Cancel'))),
-            FilledButton(onPressed: () => Navigator.pop(dialogContext, selected),
-              child: Text(falcoText('اعتماد اللون','Apply color'))),
-          ],
-        ),
+        builder: (context, setDialogState) {
+          final selected = HSVColor.fromAHSV(1, hue, saturation, brightness).toColor();
+          return AlertDialog(
+            backgroundColor: const Color(0xFF17130D),
+            title: Text(falcoText('اختر لونك','Choose your color'), style: TextStyle(color: selected)),
+            content: Column(mainAxisSize: MainAxisSize.min, children: [
+              Container(height: 58, decoration: BoxDecoration(color: selected, borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white54))),
+              const SizedBox(height: 16),
+              Align(alignment: Alignment.centerLeft, child: Text(falcoText('درجة اللون','Hue'), style: const TextStyle(color: Colors.white70))),
+              Slider(min: 0, max: 360, value: hue, activeColor: selected, onChanged: (v) => setDialogState(() => hue = v)),
+              Align(alignment: Alignment.centerLeft, child: Text(falcoText('تشبع اللون','Saturation'), style: const TextStyle(color: Colors.white70))),
+              Slider(min: 0, max: 1, value: saturation, activeColor: selected, onChanged: (v) => setDialogState(() => saturation = v)),
+              Align(alignment: Alignment.centerLeft, child: Text(falcoText('سطوع اللون','Brightness'), style: const TextStyle(color: Colors.white70))),
+              Slider(min: .15, max: 1, value: brightness, activeColor: selected, onChanged: (v) => setDialogState(() => brightness = v)),
+            ]),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(falcoText('إلغاء','Cancel'))),
+              FilledButton(onPressed: () => Navigator.pop(dialogContext, selected), child: Text(falcoText('اعتماد اللون','Apply color'))),
+            ],
+          );
+        },
       ),
     );
     if (picked == null) return;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt('falco_custom_accent', picked.value);
-    _chooseTheme(_FalcoPalette('Custom', picked,
-      HSLColor.fromColor(picked).withLightness(.075).toColor()));
+    _chooseTheme(_FalcoPalette('Custom', picked, HSLColor.fromColor(picked).withLightness(.075).toColor()));
   }
 
   final OnAudioQuery _audioQuery = OnAudioQuery();
@@ -272,36 +261,14 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(falcoText('المظهر واللغة','Appearance & Language'),
-                  textAlign: TextAlign.center,
+                Text(falcoText('ألوان الواجهة والخلفية','Colors & background'), textAlign: TextAlign.center,
                   style: TextStyle(color: gold, fontSize: 18, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 12),
-                Text(falcoText('ألوان جاهزة','Preset colors'),
-                  style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.bold)),
-                _themeTile(sheetContext, falcoText('الملكي الأصلي','Royal'), _FalcoPalette.royal),
-                _themeTile(sheetContext, falcoText('أسود','Black'), _FalcoPalette.black),
-                _themeTile(sheetContext, falcoText('أزرق','Blue'), _FalcoPalette.blue),
-                _themeTile(sheetContext, falcoText('أبيض','White'), _FalcoPalette.white),
-                _themeTile(sheetContext, falcoText('ذهبي','Gold'), _FalcoPalette.gold),
-                _themeTile(sheetContext, falcoText('أحمر','Red'), _FalcoPalette.red),
                 ListTile(
                   leading: Icon(Icons.color_lens_outlined, color: gold),
-                  title: Text(falcoText('اختيار لون مخصص','Choose custom color')),
-                  subtitle: Text(falcoText('اختر أي لون باستخدام منتقي RGB','Pick any color with the RGB color picker')),
+                  title: Text(falcoText('اختيار لون الواجهة','Choose interface color')),
+                  subtitle: Text(falcoText('لوحة ألوان مرئية سهلة دون أكواد','Visual color controls — no codes')),
                   onTap: () { Navigator.pop(sheetContext); _showColorPicker(); },
-                ),
-                const Divider(color: Color(0xFF39342B)),
-                Text(falcoText('لغة التطبيق','App language'),
-                  style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.bold)),
-                RadioListTile<String>(
-                  value: 'ar', groupValue: falcoLocale.value.languageCode,
-                  activeColor: gold, title: const Text('العربية'),
-                  onChanged: (value) { if (value != null) { _setLanguage(value); refreshSheet(() {}); } },
-                ),
-                RadioListTile<String>(
-                  value: 'en', groupValue: falcoLocale.value.languageCode,
-                  activeColor: gold, title: const Text('English'),
-                  onChanged: (value) { if (value != null) { _setLanguage(value); refreshSheet(() {}); } },
                 ),
                 const Divider(color: Color(0xFF39342B)),
                 ListTile(
@@ -323,13 +290,6 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
       ),
     );
   }
-
-  Widget _themeTile(BuildContext sheetContext, String label, _FalcoPalette palette) => ListTile(
-        leading: CircleAvatar(backgroundColor: palette.accent, radius: 13),
-        title: Text(label),
-        trailing: _palette.name == palette.name ? Icon(Icons.check_circle, color: gold) : null,
-        onTap: () { _chooseTheme(palette); Navigator.pop(sheetContext); },
-      );
 
   bool _audioAnalysisPermissionGranted = false;
   int? _attachedSessionId;
@@ -475,14 +435,25 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('إعدادات وأذونات FALCO PLAYER',
+                  Text(falcoText('إعدادات FALCO PLAYER','FALCO PLAYER Settings'),
                     textAlign: TextAlign.center,
                     style: TextStyle(color: gold, fontSize: 17, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 6),
-                  const Text('امنح الأذونات المطلوبة فقط لتشغيل المكتبة وتحليل الصوت والإشعارات.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: muted, fontSize: 11)),
-                  const SizedBox(height: 12),
+                  Text(falcoText('اختر لغة التطبيق ثم راجع الأذونات اللازمة.','Choose the app language, then review required permissions.'),
+                    textAlign: TextAlign.center, style: const TextStyle(color: muted, fontSize: 11)),
+                  const SizedBox(height: 10),
+                  Align(alignment: Alignment.centerLeft, child: Text(falcoText('لغة التطبيق','App language'),
+                    style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.bold))),
+                  RadioListTile<String>(dense: true, contentPadding: EdgeInsets.zero,
+                    value: 'ar', groupValue: falcoLocale.value.languageCode, activeColor: gold,
+                    title: const Text('العربية'),
+                    onChanged: (value) { if (value != null) { _setLanguage(value); setSheetState(() {}); } }),
+                  RadioListTile<String>(dense: true, contentPadding: EdgeInsets.zero,
+                    value: 'en', groupValue: falcoLocale.value.languageCode, activeColor: gold,
+                    title: const Text('English'),
+                    onChanged: (value) { if (value != null) { _setLanguage(value); setSheetState(() {}); } }),
+                  const Divider(color: Color(0xFF39342B)),
+                  const SizedBox(height: 6),
                   permissionRow('ملفات الموسيقى', 'قراءة الأغاني والمجلدات من الهاتف', mediaGranted, Icons.library_music_rounded),
                   permissionRow('تحليل الصوت المباشر', 'إذن الميكروفون الذي يتطلبه Android لتحليل FFT والـ Bass', microphoneGranted, Icons.graphic_eq_rounded),
                   permissionRow('إشعارات المشغل', 'إظهار إشعار حالة التشغيل عند الحاجة', notificationGranted, Icons.notifications_active_rounded),
@@ -593,7 +564,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
           id: track.path,
           title: track.title,
           album: 'FALCO PLAYER',
-          artist: track.artist.isEmpty ? 'Local music' : track.artist,
+          artist: track.artist.isEmpty ? falcoText('موسيقى محلية', 'Local music') : track.artist,
         ),
       );
 
@@ -690,13 +661,13 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Row(children: [
-                  Expanded(child: Text('MUSIC LIBRARY  •  ${_libraryTracks.length} TRACKS',
+                  Expanded(child: Text(falcoText('مكتبة الموسيقى  •  ${_libraryTracks.length} ملف','MUSIC LIBRARY  •  ${_libraryTracks.length} TRACKS'),
                     style: TextStyle(color: gold, fontWeight: FontWeight.w800, letterSpacing: 1.2))),
                   IconButton(onPressed: () => _loadDeviceLibrary(requestPermission: true), icon: Icon(Icons.refresh, color: gold)),
                   TextButton(onPressed: _libraryTracks.isEmpty ? null : () {
                     Navigator.pop(sheetContext);
                     _playTracks(_libraryTracks);
-                  }, child: Text('PLAY ALL', style: TextStyle(color: gold))),
+                  }, child: Text(falcoText('تشغيل الكل','PLAY ALL'), style: TextStyle(color: gold))),
                 ]),
               ),
               const Divider(color: Color(0xFF39342B), height: 1),
@@ -741,7 +712,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Row(children: [
-                  Expanded(child: Text('BROWSE FOLDERS  •  ${folders.length} FOLDERS',
+                  Expanded(child: Text(falcoText('تصفح المجلدات  •  ${folders.length} مجلد','BROWSE FOLDERS  •  ${folders.length} FOLDERS'),
                     style: TextStyle(color: gold, fontWeight: FontWeight.w800, letterSpacing: 1.2))),
                   IconButton(onPressed: _loadDeviceLibrary, icon: Icon(Icons.refresh, color: gold)),
                 ]),
@@ -749,7 +720,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
               const Divider(color: Color(0xFF39342B), height: 1),
               Expanded(
                 child: folders.isEmpty
-                    ? Center(child: Text(_libraryLoading ? 'Scanning music...' : 'No music folders found',
+                    ? Center(child: Text(_libraryLoading ? falcoText('جارٍ فحص الموسيقى...','Scanning music...') : falcoText('لم يتم العثور على مجلدات موسيقى','No music folders found'),
                         style: const TextStyle(color: muted)))
                     : ListView(
                         children: folders.entries.map((entry) {
@@ -758,7 +729,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                             leading: Icon(Icons.folder_rounded, color: gold),
                             title: Text(folderName.isEmpty ? entry.key : folderName,
                               maxLines: 1, overflow: TextOverflow.ellipsis),
-                            subtitle: Text('${entry.value.length} tracks',
+                            subtitle: Text(falcoText('${entry.value.length} ملف صوتي','${entry.value.length} tracks'),
                               style: const TextStyle(color: muted)),
                             trailing: Icon(Icons.chevron_right, color: gold),
                             onTap: () {
@@ -793,7 +764,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(folderName.isEmpty ? folder : folderName,
                       style: TextStyle(color: gold, fontWeight: FontWeight.w800)),
-                    Text('${tracks.length} tracks', style: const TextStyle(color: muted, fontSize: 11)),
+                    Text(falcoText('${tracks.length} ملف صوتي','${tracks.length} tracks'), style: const TextStyle(color: muted, fontSize: 11)),
                   ])),
                   TextButton(onPressed: () {
                     Navigator.pop(sheetContext);
@@ -1121,7 +1092,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                   children: [
                     Expanded(
                       child: Text(
-                        'PLAY QUEUE',
+                        falcoText('قائمة الانتظار','PLAY QUEUE'),
                         style: TextStyle(
                           color: gold,
                           fontWeight: FontWeight.w800,
@@ -1129,7 +1100,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                         ),
                       ),
                     ),
-                    Text('${_tracks.length} tracks',
+                    Text(falcoText('${_tracks.length} ملف صوتي','${_tracks.length} tracks'),
                         style: const TextStyle(color: muted)),
                   ],
                 ),
@@ -1255,7 +1226,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'NOW PLAYING',
+            falcoText('يعمل الآن','NOW PLAYING'),
             textAlign: TextAlign.center,
             style: TextStyle(
               color: gold,
@@ -1271,7 +1242,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
               final index = snapshot.data;
               final title = index != null && index < _tracks.length
                   ? _titleFor(_tracks[index])
-                  : 'Select your music';
+                  : falcoText('اختر الموسيقى','Select your music');
               return Text(
                 title,
                 textAlign: TextAlign.center,
@@ -1289,9 +1260,9 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
           Text(
             _tracks.isEmpty
                 ? (_libraryTracks.isEmpty
-                    ? 'Your personal library, ready when you are.'
-                    : '${_libraryTracks.length} songs in your library')
-                : '${_tracks.length} tracks in your queue',
+                    ? falcoText('مكتبتك الموسيقية جاهزة','Your personal library, ready when you are.')
+                    : falcoText('${_libraryTracks.length} أغنية في مكتبتك','${_libraryTracks.length} songs in your library'))
+                : falcoText('${_tracks.length} ملف في قائمة الانتظار','${_tracks.length} tracks in your queue'),
             textAlign: TextAlign.center,
             style: const TextStyle(color: muted, fontSize: 11),
           ),
@@ -1446,7 +1417,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                               strokeWidth: 2, color: gold),
                         )
                       : const Icon(Icons.library_music_outlined, size: 18),
-                  label: Text(_loadingFiles ? 'LOADING...' : 'CHOOSE MUSIC'),
+                  label: Text(_loadingFiles ? falcoText('جارٍ التحميل...','LOADING...') : falcoText('اختيار الموسيقى','CHOOSE MUSIC')),
                   style: _goldButtonStyle(),
                 ),
               ),
@@ -1455,7 +1426,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                 child: OutlinedButton.icon(
                   onPressed: _tracks.isEmpty ? null : _showQueue,
                   icon: const Icon(Icons.queue_music, size: 18),
-                  label: const Text('QUEUE'),
+                  label: Text(falcoText('قائمة الانتظار','QUEUE')),
                   style: _goldButtonStyle(),
                 ),
               ),
@@ -1467,21 +1438,21 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
               Expanded(child: OutlinedButton.icon(
                 onPressed: _libraryLoading ? null : _showLibrary,
                 icon: const Icon(Icons.library_music, size: 15),
-                label: const Text('LIBRARY'),
+                label: Text(falcoText('المكتبة','LIBRARY')),
                 style: _goldButtonStyle(),
               )),
               const SizedBox(width: 6),
               Expanded(child: OutlinedButton.icon(
                 onPressed: _libraryLoading ? null : _showFolders,
                 icon: const Icon(Icons.folder_open, size: 15),
-                label: const Text('FOLDERS'),
+                label: Text(falcoText('المجلدات','FOLDERS')),
                 style: _goldButtonStyle(),
               )),
               const SizedBox(width: 6),
               Expanded(child: OutlinedButton.icon(
                 onPressed: _showEqualizer,
                 icon: const Icon(Icons.equalizer, size: 15),
-                label: const Text('EQUALIZER'),
+                label: Text(falcoText('معادل الصوت','EQUALIZER')),
                 style: _goldButtonStyle(),
               )),
             ],
@@ -1596,12 +1567,12 @@ class _Header extends StatelessWidget {
           ),
           IconButton(
             onPressed: onThemes,
-            tooltip: 'Themes',
+            tooltip: falcoText('الثيمات','Themes'),
             icon: Icon(Icons.palette_outlined, color: accent, size: 25),
           ),
           IconButton(
             onPressed: onSettings,
-            tooltip: 'Settings and permissions',
+            tooltip: falcoText('الإعدادات والأذونات','Settings and permissions'),
             icon: Icon(Icons.settings_rounded, color: accent, size: 24),
           ),
         ],
@@ -1975,12 +1946,7 @@ class _FalcoPalette {
   final Color accent;
   final Color background;
 
-  static const royal = _FalcoPalette('الملكي الأصلي', Color(0xFFD7B15E), Color(0xFF24190D));
-  static const black = _FalcoPalette('أسود', Color(0xFFE8E8E8), Color(0xFF090909));
-  static const blue = _FalcoPalette('أزرق', Color(0xFF55A6FF), Color(0xFF07172B));
-  static const white = _FalcoPalette('أبيض', Color(0xFFF4F4F4), Color(0xFF202020));
-  static const gold = _FalcoPalette('ذهبي', Color(0xFFFFD36A), Color(0xFF241A08));
-  static const red = _FalcoPalette('أحمر', Color(0xFFFF5A5A), Color(0xFF240909));
+  static const royal = _FalcoPalette('Default', Color(0xFFD7B15E), Color(0xFF24190D));
 }
 
 
