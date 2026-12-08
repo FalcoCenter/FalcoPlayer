@@ -459,9 +459,9 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                     onChanged: (value) { if (value != null) { _setLanguage(value); setSheetState(() {}); } }),
                   const Divider(color: Color(0xFF39342B)),
                   const SizedBox(height: 6),
-                  permissionRow('ملفات الموسيقى', 'قراءة الأغاني والمجلدات من الهاتف', mediaGranted, Icons.library_music_rounded),
-                  permissionRow('تحليل الصوت المباشر', 'إذن الميكروفون الذي يتطلبه Android لتحليل FFT والـ Bass', microphoneGranted, Icons.graphic_eq_rounded),
-                  permissionRow('إشعارات المشغل', 'إظهار إشعار حالة التشغيل عند الحاجة', notificationGranted, Icons.notifications_active_rounded),
+                  permissionRow(falcoText('ملفات الموسيقى','Music files'), falcoText('قراءة الأغاني والمجلدات من الهاتف','Read songs and folders from your phone'), mediaGranted, Icons.library_music_rounded),
+                  permissionRow(falcoText('تحليل الصوت المباشر','Live audio analysis'), falcoText('إذن الميكروفون اللازم لتحليل FFT والجهير','Microphone access required for FFT and bass analysis'), microphoneGranted, Icons.graphic_eq_rounded),
+                  permissionRow(falcoText('إشعارات المشغل','Player notifications'), falcoText('إظهار إشعار التحكم بالموسيقى وشاشة القفل','Show music controls and lock-screen media notification'), notificationGranted, Icons.notifications_active_rounded),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: Icon(Icons.picture_in_picture_alt_rounded, color: gold),
@@ -480,7 +480,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                   FilledButton.icon(
                     onPressed: grantRequired,
                     icon: const Icon(Icons.verified_user_outlined),
-                    label: const Text('منح الأذونات المطلوبة'),
+                    label: Text(falcoText('منح الأذونات المطلوبة','Grant required permissions')),
                     style: FilledButton.styleFrom(backgroundColor: gold, foregroundColor: Colors.black),
                   ),
                   TextButton.icon(
@@ -489,7 +489,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                       await refresh();
                     },
                     icon: Icon(Icons.settings, color: gold),
-                    label: Text('فتح إعدادات التطبيق في الهاتف', style: TextStyle(color: gold)),
+                    label: Text(falcoText('فتح إعدادات التطبيق في الهاتف','Open app settings on phone'), style: TextStyle(color: gold)),
                   ),
                 ],
               ),
@@ -1332,14 +1332,14 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
             children: [
               IconButton(
                 onPressed: _toggleShuffle,
-                tooltip: 'Shuffle',
+                tooltip: falcoText('خلط','Shuffle'),
                 icon: Icon(Icons.shuffle_rounded,
                     color: _shuffle ? gold : muted, size: 20),
               ),
               const SizedBox(width: 12),
               IconButton(
                 onPressed: _skipPrevious,
-                tooltip: 'Previous',
+                tooltip: falcoText('السابق','Previous'),
                 icon: const Icon(Icons.skip_previous_rounded,
                     color: Colors.white, size: 32),
               ),
@@ -1390,14 +1390,14 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
               const SizedBox(width: 12),
               IconButton(
                 onPressed: _skipNext,
-                tooltip: 'Next',
+                tooltip: falcoText('التالي','Next'),
                 icon: const Icon(Icons.skip_next_rounded,
                     color: Colors.white, size: 32),
               ),
               const SizedBox(width: 12),
               IconButton(
                 onPressed: _cycleRepeat,
-                tooltip: 'Repeat',
+                tooltip: falcoText('تكرار','Repeat'),
                 icon: Icon(
                   _loopMode == LoopMode.one
                       ? Icons.repeat_one_rounded
@@ -1669,11 +1669,11 @@ class _ArtworkState extends State<_Artwork> with SingleTickerProviderStateMixin 
                 color: const Color(0xFF17130D),
                 onSelected: widget.onStyleChanged,
                 itemBuilder: (context) => const [
-                  PopupMenuItem(value: 0, child: Text('Spinning Vinyl / CD')),
-                  PopupMenuItem(value: 1, child: Text('Audio Bars / Equalizer')),
-                  PopupMenuItem(value: 2, child: Text('Audio Waveforms')),
-                  PopupMenuItem(value: 3, child: Text('Reacting Particles')),
-                  PopupMenuItem(value: 4, child: Text('SQUARE SPECTRUM – Large Bars')),
+                  PopupMenuItem(value: 0, child: Text(falcoText('أسطوانة دوارة','Spinning Vinyl / CD'))),
+                  PopupMenuItem(value: 1, child: Text(falcoText('أشرطة صوتية / معادل','Audio Bars / Equalizer'))),
+                  PopupMenuItem(value: 2, child: Text(falcoText('موجات صوتية','Audio Waveforms'))),
+                  PopupMenuItem(value: 3, child: Text(falcoText('جسيمات متفاعلة','Reacting Particles'))),
+                  PopupMenuItem(value: 4, child: Text(falcoText('طيف مربع – أشرطة كبيرة','SQUARE SPECTRUM – Large Bars'))),
                 ],
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
