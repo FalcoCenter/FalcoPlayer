@@ -364,8 +364,10 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
       }
     } finally {
       if (mounted) setState(() => _libraryLoading = false);
-      if (mounted && _libraryTracks.isNotEmpty && !_audioAnalysisPermissionGranted) {
-        // Serialize runtime permission dialogs: library access first, audio analysis second.
+      if (mounted && !_audioAnalysisPermissionGranted) {
+        // Request audio-analysis permission after the library permission flow, even when
+        // the media query returns no tracks. Visualizer needs RECORD_AUDIO independently
+        // of whether the library currently contains indexed songs.
         await _requestAudioAnalysisPermission();
       }
     }
