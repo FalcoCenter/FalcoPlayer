@@ -59,7 +59,9 @@ late final AudioPlayer _falcoPlayer;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await JustAudioBackground.init(
+  debugPrint('[FALCO][BOOT] initializing JustAudioBackground');
+  try {
+    await JustAudioBackground.init(
     // Use a fresh channel ID so Android recreates the media channel instead of
     // reusing a previously muted/blocked channel from earlier test builds.
     androidNotificationChannelId: 'com.falcocenter.falcoplayer.media.v2',
@@ -68,13 +70,19 @@ Future<void> main() async {
     androidNotificationOngoing: true,
     // Keep the media service in foreground while paused as well. This avoids
     // Xiaomi/Android reclaiming the service between playback state changes.
-    androidStopForegroundOnPause: false,
-  );
-  _falcoEqualizer = AndroidEqualizer();
-  _falcoPlayer = AudioPlayer(
-    audioPipeline: AudioPipeline(androidAudioEffects: [_falcoEqualizer]),
-  );
-  runApp(const FalcoPlayerApp());
+      androidStopForegroundOnPause: false,
+    );
+    debugPrint('[FALCO][BOOT] JustAudioBackground initialized');
+    _falcoEqualizer = AndroidEqualizer();
+    _falcoPlayer = AudioPlayer(
+      audioPipeline: AudioPipeline(androidAudioEffects: [_falcoEqualizer]),
+    );
+    debugPrint('[FALCO][BOOT] AudioPlayer created');
+    runApp(const FalcoPlayerApp());
+  } catch (error, stackTrace) {
+    debugPrint('[FALCO][BOOT][FATAL] media initialization failed: $error\\n$stackTrace');
+    rethrow;
+  }
 }
 
 class FalcoPlayerApp extends StatelessWidget {
@@ -462,9 +470,12 @@ class _PlayerHomePageState extends State<PlayerHomePage> with WidgetsBindingObse
   Future<void> _requestNotificationPermission() async {
     if (!Platform.isAndroid) return;
     try {
-      final status = await Permission.notification.status;
-      if (!status.isGranted) await Permission.notification.request();
-    } catch (_) {
+      final before = await Permission.notification.status;
+      debugPrint('[FALCO][NOTIFICATION_PERMISSION] before=$before');
+      final after = before.isGranted ? before : await Permission.notification.request();
+      debugPrint('[FALCO][NOTIFICATION_PERMISSION] after=$after granted=${after.isGranted}');
+    } catch (error, stackTrace) {
+      debugPrint('[FALCO][NOTIFICATION_PERMISSION][ERROR] $error\\n$stackTrace');
       // Android versions without runtime notification permission need no prompt.
     }
   }
@@ -1159,8 +1170,10 @@ class _PlayerHomePageState extends State<PlayerHomePage> with WidgetsBindingObse
     // Back backgrounds the app without stopping or disposing the player/service.
     await _savePlaybackState();
     try {
-      await _falcoVisualizerMethods.invokeMethod<void>('moveTaskToBack');
-    } catch (_) {
+      final moved = await _falcoVisualizerMethods.invokeMethod<bool>('moveTaskToBack');
+      debugPrint('[FALCO][APP] moveTaskToBack result=$moved');
+    } catch (error, stackTrace) {
+      debugPrint('[FALCO][APP][BACKGROUND_ERROR] $error\\n$stackTrace');
       await SystemNavigator.pop();
     }
   }
