@@ -1668,7 +1668,7 @@ class _ArtworkState extends State<_Artwork> with SingleTickerProviderStateMixin 
                 tooltip: 'اختيار التأثير',
                 color: const Color(0xFF17130D),
                 onSelected: widget.onStyleChanged,
-                itemBuilder: (context) => const [
+                itemBuilder: (context) => [
                   PopupMenuItem(value: 0, child: Text(falcoText('أسطوانة دوارة','Spinning Vinyl / CD'))),
                   PopupMenuItem(value: 1, child: Text(falcoText('أشرطة صوتية / معادل','Audio Bars / Equalizer'))),
                   PopupMenuItem(value: 2, child: Text(falcoText('موجات صوتية','Audio Waveforms'))),
