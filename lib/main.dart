@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:io';
+import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
@@ -62,6 +64,40 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
   bool _shuffle = false;
   LoopMode _loopMode = LoopMode.off;
   String? _error;
+  String? _customBackgroundPath;
+  final ImagePicker _imagePicker = ImagePicker();
+
+  Future<void> _loadCustomBackground() async {
+    final prefs = await SharedPreferences.getInstance();
+    final path = prefs.getString('custom_theme_background');
+    if (path != null && await File(path).exists() && mounted) {
+      setState(() => _customBackgroundPath = path);
+    }
+  }
+
+  Future<void> _pickCustomBackground() async {
+    try {
+      final image = await _imagePicker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 88,
+        maxWidth: 1800,
+      );
+      if (image == null) return;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('custom_theme_background', image.path);
+      if (mounted) setState(() => _customBackgroundPath = image.path);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر اختيار الخلفية: $e')),
+      );
+    }
+  }
+
+  Future<void> _resetCustomBackground() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('custom_theme_background');
+    if (mounted) setState(() => _customBackgroundPath = null);
+  }
 
   void _chooseTheme(_FalcoPalette palette) {
     setState(() => _palette = palette);
@@ -87,6 +123,18 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
               _themeTile(sheetContext, 'أبيض', _FalcoPalette.white),
               _themeTile(sheetContext, 'ذهبي', _FalcoPalette.gold),
               _themeTile(sheetContext, 'أحمر', _FalcoPalette.red),
+              ListTile(
+                leading: Icon(Icons.wallpaper, color: gold),
+                title: const Text('اختيار صورة كخلفية مخصصة'),
+                subtitle: const Text('تظل محفوظة بعد إغلاق التطبيق'),
+                onTap: () { Navigator.pop(sheetContext); _pickCustomBackground(); },
+              ),
+              if (_customBackgroundPath != null)
+                ListTile(
+                  leading: Icon(Icons.restore, color: gold),
+                  title: const Text('استعادة الخلفية الأصلية'),
+                  onTap: () { Navigator.pop(sheetContext); _resetCustomBackground(); },
+                ),
               ListTile(
                 leading: const Icon(Icons.auto_awesome, color: Color(0xFFD7B15E)),
                 title: const Text('خليط عشوائي جديد كل مرة'),
@@ -116,6 +164,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
   @override
   void initState() {
     super.initState();
+    _loadCustomBackground();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadDeviceLibrary(requestPermission: true);
     });
@@ -619,15 +668,21 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: const Alignment(0, -0.82),
-                radius: 1.15,
-                colors: [_palette.background, Color.lerp(_palette.background, Colors.black, .25)!, Colors.black],
-                stops: const [0, .48, 1],
+          if (_customBackgroundPath != null && File(_customBackgroundPath!).existsSync())
+            Image.file(File(_customBackgroundPath!), fit: BoxFit.cover)
+          else
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: const Alignment(0, -0.82),
+                  radius: 1.15,
+                  colors: [_palette.background, Color.lerp(_palette.background, Colors.black, .25)!, Colors.black],
+                  stops: const [0, .48, 1],
+                ),
               ),
             ),
+          DecoratedBox(
+            decoration: BoxDecoration(color: Colors.black.withValues(alpha: _customBackgroundPath == null ? 0 : .48)),
           ),
           SafeArea(
             child: LayoutBuilder(
