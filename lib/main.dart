@@ -192,6 +192,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
   final StreamController<_AudioFrame> _audioFrameController = StreamController<_AudioFrame>.broadcast();
   Timer? _playbackSaveTimer;
   bool _restoringPlayback = false;
+  bool _playbackSaveInProgress = false;
 
   void _schedulePlaybackSave() {
     if (_restoringPlayback || _tracks.isEmpty) return;
@@ -205,17 +206,29 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
     if (_restoringPlayback || _tracks.isEmpty) return;
     try {
       final prefs = await SharedPreferences.getInstance();
+      final currentIndex = _player.currentIndex ?? 0;
+      final currentPath = currentIndex >= 0 && currentIndex < _tracks.length
+          ? _tracks[currentIndex].path
+          : null;
       await prefs.setString('falco_last_session', jsonEncode({
         'tracks': _tracks.map((track) => {
           'path': track.path, 'title': track.title, 'artist': track.artist,
         }).toList(),
-        'index': _player.currentIndex ?? 0,
+        'index': currentIndex,
+        'currentPath': currentPath,
         'positionMs': _player.position.inMilliseconds,
         'wasPlaying': _player.playing,
         'shuffle': _player.shuffleModeEnabled,
+        'shuffleIndices': _player.shuffleIndices,
         'loop': _player.loopMode.name,
+        'savedAt': DateTime.now().toIso8601String(),
       }));
-    } catch (_) {}
+      debugPrint('[FALCO][SESSION] saved tracks=${_tracks.length} index=$currentIndex '
+          'shuffle=${_player.shuffleModeEnabled} order=${_player.shuffleIndices} '
+          'playing=${_player.playing} positionMs=${_player.position.inMilliseconds}');
+    } catch (error, stackTrace) {
+      debugPrint('[FALCO][SESSION][SAVE_ERROR] $error\\n$stackTrace');
+    }
   }
 
   Future<void> _restorePlaybackState() async {
@@ -235,18 +248,47 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
           .where((track) => track.path.isNotEmpty && File(track.path).existsSync())
           .toList();
       if (saved.isEmpty) return;
-      final index = (data['index'] as num? ?? 0).toInt().clamp(0, saved.length - 1);
+      final storedPath = data['currentPath'] as String?;
+      final pathIndex = storedPath == null
+          ? -1
+          : saved.indexWhere((track) => track.path == storedPath);
+      final fallbackIndex = (data['index'] as num? ?? 0).toInt();
+      final index = (pathIndex >= 0 ? pathIndex : fallbackIndex)
+          .clamp(0, saved.length - 1);
       final position = Duration(milliseconds: (data['positionMs'] as num? ?? 0).toInt());
+      final rawOrder = data['shuffleIndices'];
+      final restoredOrder = rawOrder is List
+          ? rawOrder.whereType<num>().map((value) => value.toInt()).toList()
+          : <int>[];
+      final validOrder = restoredOrder.length == saved.length &&
+          restoredOrder.toSet().length == saved.length &&
+          restoredOrder.every((value) => value >= 0 && value < saved.length);
       setState(() { _tracks..clear()..addAll(saved); });
-      await _player.setAudioSources(saved.map(_sourceFor).toList(),
-          initialIndex: index, initialPosition: position);
+      await _player.setAudioSources(
+        saved.map(_sourceFor).toList(),
+        initialIndex: index,
+        initialPosition: position,
+        shuffleOrder: _RestoredShuffleOrder(validOrder ? restoredOrder : const []),
+      );
       await _player.setShuffleModeEnabled(data['shuffle'] == true);
+      debugPrint('[FALCO][SESSION] restored tracks=${saved.length} index=$index '
+          'currentPath=${saved[index].path} shuffle=${data['shuffle'] == true} '
+          'order=${_player.shuffleIndices} validSavedOrder=$validOrder');
       final loop = data['loop'] as String? ?? 'off';
       await _player.setLoopMode(LoopMode.values.firstWhere(
         (mode) => mode.name == loop, orElse: () => LoopMode.off));
-      if (data['wasPlaying'] == true) unawaited(_player.play());
+      if (data['wasPlaying'] == true) {
+        try {
+          await _player.play();
+          debugPrint('[FALCO][PLAYBACK] restore_play_started');
+        } catch (error, stackTrace) {
+          debugPrint('[FALCO][PLAYBACK][RESTORE_PLAY_ERROR] $error\\n$stackTrace');
+          if (mounted) setState(() => _error = error.toString());
+        }
+      }
       if (mounted) setState(() {});
-    } catch (_) {
+    } catch (error, stackTrace) {
+      debugPrint('[FALCO][SESSION][RESTORE_ERROR] $error\\n$stackTrace');
       // Missing or inaccessible files must not prevent the app from opening.
     } finally {
       _restoringPlayback = false;
@@ -579,7 +621,9 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
     _player.playerStateStream.listen((_) => _schedulePlaybackSave());
     _player.shuffleModeEnabledStream.listen((value) {
       if (mounted) setState(() => _shuffle = value);
+      _schedulePlaybackSave();
     });
+    _player.shuffleIndicesStream.listen((_) => _schedulePlaybackSave());
     _player.loopModeStream.listen((value) {
       if (mounted) setState(() => _loopMode = value);
     });
@@ -688,9 +732,11 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
         initialIndex: startIndex,
         initialPosition: Duration.zero,
       );
-      unawaited(_player.play());
+      await _player.play();
+      debugPrint('[FALCO][PLAYBACK] play_started tracks=${tracks.length} index=$startIndex');
       if (mounted) setState(() {});
-    } catch (e) {
+    } catch (e, stackTrace) {
+      debugPrint('[FALCO][PLAYBACK][START_ERROR] $e\\n$stackTrace');
       if (mounted) setState(() => _error = e.toString());
     }
   }
@@ -1097,9 +1143,16 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
   }
 
   Future<void> _toggleShuffle() async {
-    final next = !_player.shuffleModeEnabled;
-    await _player.setShuffleModeEnabled(next);
-    if (next) await _player.shuffle();
+    try {
+      final next = !_player.shuffleModeEnabled;
+      if (next) await _player.shuffle();
+      await _player.setShuffleModeEnabled(next);
+      _schedulePlaybackSave();
+      debugPrint('[FALCO][SHUFFLE] enabled=$next order=${_player.shuffleIndices}');
+    } catch (error, stackTrace) {
+      debugPrint('[FALCO][SHUFFLE][ERROR] $error\\n$stackTrace');
+      if (mounted) setState(() => _error = error.toString());
+    }
   }
 
   Future<void> _cycleRepeat() async {
@@ -2042,6 +2095,55 @@ class _FalcoPalette {
   static const royal = _FalcoPalette('Default', Color(0xFFD7B15E), Color(0xFF24190D));
 }
 
+
+class _RestoredShuffleOrder extends ShuffleOrder {
+  _RestoredShuffleOrder(List<int> savedOrder) : _savedOrder = List<int>.of(savedOrder);
+
+  final List<int> _savedOrder;
+  final List<int> _indices = <int>[];
+
+  @override
+  List<int> get indices => _indices;
+
+  @override
+  void clear() => _indices.clear();
+
+  @override
+  void insert(int index, int count) {
+    if (_indices.isEmpty && index == 0 && count == _savedOrder.length &&
+        _savedOrder.toSet().length == count &&
+        _savedOrder.every((value) => value >= 0 && value < count)) {
+      _indices.addAll(_savedOrder);
+      return;
+    }
+    for (var i = 0; i < _indices.length; i++) {
+      if (_indices[i] >= index) _indices[i] += count;
+    }
+    final added = List<int>.generate(count, (i) => index + i);
+    added.shuffle(math.Random());
+    _indices.addAll(added);
+  }
+
+  @override
+  void removeRange(int start, int end) {
+    _indices.removeWhere((value) => value >= start && value < end);
+    for (var i = 0; i < _indices.length; i++) {
+      if (_indices[i] >= end) _indices[i] -= end - start;
+    }
+  }
+
+  @override
+  void shuffle({int? initialIndex}) {
+    if (_indices.length <= 1) return;
+    _indices.shuffle(math.Random());
+    if (initialIndex != null && _indices.contains(initialIndex)) {
+      final oldFirst = _indices.first;
+      final position = _indices.indexOf(initialIndex);
+      _indices[0] = initialIndex;
+      _indices[position] = oldFirst;
+    }
+  }
+}
 
 class _FalcoTrack {
   const _FalcoTrack({
