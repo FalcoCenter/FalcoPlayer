@@ -1187,7 +1187,7 @@ class _ArtworkState extends State<_Artwork> with SingleTickerProviderStateMixin 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (context, constraints) {
-          final side = math.min(constraints.maxWidth, constraints.maxHeight);
+          final side = math.min(constraints.maxWidth, constraints.maxHeight).toDouble();
           final discSize = side * .68;
           return AnimatedBuilder(
             animation: _motion,
@@ -1195,12 +1195,12 @@ class _ArtworkState extends State<_Artwork> with SingleTickerProviderStateMixin 
               alignment: Alignment.center,
               children: [
                 CustomPaint(
-                  size: Size.infinite,
                   painter: _AudioVisualizerPainter(
                     accent: widget.accent,
                     phase: _motion.value * math.pi * 2,
                     active: _playing,
                   ),
+                  child: const SizedBox.expand(),
                 ),
                 Positioned(
                   top: 2,
@@ -1375,7 +1375,7 @@ class _AudioVisualizerPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height * .48);
-    final baseRadius = math.min(size.width, size.height) * .36;
+    final baseRadius = (math.min(size.width, size.height) * .36).toDouble();
     final pulse = active ? (math.sin(phase * 2).abs() * 8) : 0.0;
     for (var ring = 0; ring < 3; ring++) {
       final paint = Paint()
