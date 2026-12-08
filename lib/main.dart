@@ -454,8 +454,32 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
         'Vocal': [-2, 0, 3, 4, 2],
         'Bass Boost': [6, 4, 1, 0, 0],
         'Treble Boost': [0, 0, 1, 4, 6],
+        'Country': [2, 1, 0, 2, 3],
+        'Reggae': [4, 2, 0, 3, 2],
+        'Podcast': [-3, 0, 4, 3, -2],
+        'Spoken Word': [-2, 1, 4, 2, -2],
+        'Deep Bass': [6, 5, 2, 0, -1],
+        'Soft': [-2, 0, 2, 1, -2],
+        'Loudness': [4, 2, 0, 2, 4],
+        'Headphones': [2, 1, 0, 1, 2],
+        'Small Speakers': [4, 2, 1, 3, 4],
       };
-      String selectedPreset = 'Flat';
+      final prefs = await SharedPreferences.getInstance();
+      String selectedPreset = prefs.getString('falco_eq_preset') ?? 'Flat';
+      final savedGains = prefs.getStringList('falco_eq_gains');
+      if (savedGains != null && savedGains.length == params.bands.length) {
+        for (var i = 0; i < params.bands.length; i++) {
+          final value = double.tryParse(savedGains[i]);
+          if (value != null) {
+            await params.bands[i].setGain(
+              value.clamp(params.minDecibels, params.maxDecibels).toDouble(),
+            );
+          }
+        }
+      } else {
+        selectedPreset = 'Flat';
+      }
+      await _equalizer.setEnabled(prefs.getBool('falco_eq_enabled') ?? true);
       if (!mounted) return;
       showModalBottomSheet<void>(
         context: context,
@@ -477,6 +501,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                         activeColor: gold,
                         onChanged: (value) async {
                           await _equalizer.setEnabled(value);
+                          await prefs.setBool('falco_eq_enabled', value);
                           setSheetState(() {});
                         },
                       ),
@@ -497,6 +522,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                         if (name == null) return;
                         selectedPreset = name;
                         final profile = presets[name]!;
+                        await prefs.setString('falco_eq_preset', name);
                         for (var i = 0; i < params.bands.length; i++) {
                           final sourceIndex = params.bands.length <= 1
                               ? 2
@@ -506,6 +532,10 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                           ).toDouble();
                           await params.bands[i].setGain(gain);
                         }
+                        await prefs.setStringList(
+                          'falco_eq_gains',
+                          params.bands.map((band) => band.gain.toString()).toList(),
+                        );
                         setSheetState(() {});
                       },
                     ),
@@ -527,6 +557,12 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                                     inactiveColor: const Color(0xFF51452F),
                                     onChanged: (value) async {
                                       await band.setGain(value);
+                                      selectedPreset = 'Custom';
+                                      await prefs.setString('falco_eq_preset', 'Custom');
+                                      await prefs.setStringList(
+                                        'falco_eq_gains',
+                                        params.bands.map((item) => item.gain.toString()).toList(),
+                                      );
                                       setSheetState(() {});
                                     },
                                   ),
@@ -548,6 +584,12 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                         for (final band in params.bands) {
                           await band.setGain(0);
                         }
+                        selectedPreset = 'Flat';
+                        await prefs.setString('falco_eq_preset', 'Flat');
+                        await prefs.setStringList(
+                          'falco_eq_gains',
+                          params.bands.map((band) => band.gain.toString()).toList(),
+                        );
                         setSheetState(() {});
                       },
                       icon: Icon(Icons.restart_alt, color: gold),
@@ -1055,6 +1097,7 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
         children: [
+          const SizedBox(width: 4),
           Image.asset(
             'assets/images/falco_logo.png',
             width: 58,
