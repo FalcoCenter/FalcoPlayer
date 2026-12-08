@@ -19,12 +19,43 @@ final ValueNotifier<Locale> falcoLocale = ValueNotifier<Locale>(const Locale('ar
 String falcoText(String arabic, String english) =>
     falcoLocale.value.languageCode == 'ar' ? arabic : english;
 
-// Keep the audio engine alive independently of the screen widget lifecycle.
-// This prevents a route/activity rebuild from disposing the media session mid-playback.
-final AndroidEqualizer _falcoEqualizer = AndroidEqualizer();
-final AudioPlayer _falcoPlayer = AudioPlayer(
-  audioPipeline: AudioPipeline(androidAudioEffects: [_falcoEqualizer]),
-);
+String _equalizerPresetLabel(String name) {
+  if (falcoLocale.value.languageCode != 'ar') return name;
+  const labels = <String, String>{
+    'Flat': 'مسطح',
+    'Pop': 'بوب',
+    'Rock': 'روك',
+    'Rap / Hip-Hop': 'راب / هيب هوب',
+    'Metal': 'ميتال',
+    'Classical': 'كلاسيكي',
+    'Jazz': 'جاز',
+    'Blues': 'بلوز',
+    'EDM': 'موسيقى إلكترونية',
+    'Dance': 'دانس',
+    'R&B': 'آر أند بي',
+    'Acoustic': 'أكوستيك',
+    'Vocal': 'صوت بشري',
+    'Bass Boost': 'تعزيز الباس',
+    'Treble Boost': 'تعزيز التريبل',
+    'Country': 'كانتري',
+    'Reggae': 'ريجي',
+    'Podcast': 'بودكاست',
+    'Spoken Word': 'كلام منطوق',
+    'Deep Bass': 'باس عميق',
+    'Soft': 'هادئ',
+    'Loudness': 'رفع مستوى الصوت',
+    'Headphones': 'سماعات رأس',
+    'Small Speakers': 'سماعات صغيرة',
+    'Custom': 'مخصص',
+  };
+  return labels[name] ?? name;
+}
+
+// Initialize the media service BEFORE constructing AudioPlayer.
+// just_audio_background registers its AudioService handler during init; eager
+// top-level construction can create the player before that registration exists.
+late final AndroidEqualizer _falcoEqualizer;
+late final AudioPlayer _falcoPlayer;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,6 +63,10 @@ Future<void> main() async {
     androidNotificationChannelId: 'com.falcocenter.falcoplayer.audio',
     androidNotificationChannelName: 'FALCO PLAYER',
     androidNotificationOngoing: true,
+  );
+  _falcoEqualizer = AndroidEqualizer();
+  _falcoPlayer = AudioPlayer(
+    audioPipeline: AudioPipeline(androidAudioEffects: [_falcoEqualizer]),
   );
   runApp(const FalcoPlayerApp());
 }
@@ -894,7 +929,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                       underline: Container(height: 1, color: gold),
                       items: [...presets.keys, 'Custom'].map((name) => DropdownMenuItem(
                         value: name,
-                        child: Text(name, style: TextStyle(color: gold)),
+                        child: Text(_equalizerPresetLabel(name), style: TextStyle(color: gold)),
                       )).toList(),
                       onChanged: (name) async {
                         if (name == null) return;
@@ -1900,11 +1935,23 @@ class _AudioVisualizerPainter extends CustomPainter {
       for (var ring = 0; ring < (style == 2 ? 6 : 3); ring++) {
         final bandValue = frame.bands[(ring * 4).clamp(0, frame.bands.length - 1).toInt()];
         final wave = active ? bandValue * (style == 2 ? 18 : 12) + frame.bass * 8 : 0.0;
-        final paint = Paint()
+        final radius = baseRadius + ring * (style == 2 ? 9 : 12) + wave;
+        final ringColor = _liveColor(bandValue, ring * 7, alpha: active ? (.34 - ring * (style == 2 ? .035 : .06)).clamp(.08, .4) : .12);
+        // Layered lower shadow and upper specular edge give the rings visible depth.
+        canvas.drawCircle(center.translate(0, 2.5), radius,
+          Paint()..style = PaintingStyle.stroke..strokeWidth = ring == 0 ? 3.2 : 2.2
+            ..color = Colors.black.withValues(alpha: .48));
+        canvas.drawCircle(center, radius, Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = ring == 0 ? 1.8 : 1
-          ..color = _liveColor(bandValue, ring * 7, alpha: active ? (.34 - ring * (style == 2 ? .035 : .06)).clamp(.08, .4) : .12);
-        canvas.drawCircle(center, baseRadius + ring * (style == 2 ? 9 : 12) + wave, paint);
+          ..strokeWidth = ring == 0 ? 2.2 : 1.35
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter, end: Alignment.bottomCenter,
+            colors: [Colors.white.withValues(alpha: active ? .72 : .18), ringColor, Color.lerp(ringColor, Colors.black, .55)!],
+          ).createShader(Rect.fromCircle(center: center, radius: radius)));
+        canvas.drawArc(Rect.fromCircle(center: center.translate(0, -1.2), radius: radius),
+          math.pi * 1.08, math.pi * .72, false,
+          Paint()..style = PaintingStyle.stroke..strokeWidth = .7
+            ..color = Colors.white.withValues(alpha: active ? .42 : .1));
       }
     }
 
@@ -1915,24 +1962,56 @@ class _AudioVisualizerPainter extends CustomPainter {
         final energy = active ? (localBand * .7 + frame.bass * .3) : 0.0;
         final orbit = baseRadius + 18 + energy * (style == 3 ? 26 : 15);
         final point = Offset(center.dx + math.cos(angle) * orbit, center.dy + math.sin(angle) * orbit);
-        final particlePaint = Paint()..color = _liveColor(energy, i, alpha: active ? (.35 + energy * .65) : .32);
-        canvas.drawCircle(point, style == 3 ? 1.2 + energy * 2.8 : 1.2 + energy * 1.5, particlePaint);
+        final radius = style == 3 ? 1.8 + energy * 3.2 : 1.6 + energy * 2.0;
+        final particleColor = _liveColor(energy, i, alpha: active ? (.48 + energy * .52) : .32);
+        // Spherical 3D particles: soft cast shadow, radial highlight and depth.
+        canvas.drawCircle(point.translate(1.4, 2.2), radius * 1.12,
+          Paint()..color = Colors.black.withValues(alpha: .42));
+        canvas.drawCircle(point, radius, Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(-.38, -.42),
+            radius: 1,
+            colors: [Colors.white.withValues(alpha: .95), particleColor, Color.lerp(particleColor, Colors.black, .72)!],
+            stops: const [0, .28, 1],
+          ).createShader(Rect.fromCircle(center: point, radius: radius)));
+        canvas.drawCircle(point.translate(-radius * .28, -radius * .3), radius * .2,
+          Paint()..color = Colors.white.withValues(alpha: active ? .78 : .18));
       }
     }
 
     if (style == 2) {
+      final waveColor = _liveColor(frame.bass, 12, alpha: .9);
       final wavePaint = Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
+        ..strokeWidth = 2.8
         ..strokeCap = StrokeCap.round
-        ..color = _liveColor(frame.bass, 12, alpha: .9);
+        ..shader = LinearGradient(
+          colors: [Colors.white.withValues(alpha: .92), waveColor, Color.lerp(waveColor, Colors.black, .5)!],
+        ).createShader(Rect.fromLTWH(0, center.dy - 42, size.width, 84));
       final path = Path();
       for (var i = 0; i < frame.bands.length; i++) {
         final x = size.width * i / (frame.bands.length - 1);
         final y = center.dy + (active ? (frame.bands[i] - .5) * 70 : 0);
         if (i == 0) { path.moveTo(x, y); } else { path.lineTo(x, y); }
       }
+      final shadowPath = Path();
+      for (var i = 0; i < frame.bands.length; i++) {
+        final x = size.width * i / (frame.bands.length - 1);
+        final y = center.dy + (active ? (frame.bands[i] - .5) * 70 : 0) + 3.5;
+        if (i == 0) { shadowPath.moveTo(x, y); } else { shadowPath.lineTo(x, y); }
+      }
+      canvas.drawPath(shadowPath, Paint()
+        ..style = PaintingStyle.stroke..strokeWidth = 6..strokeCap = StrokeCap.round
+        ..color = Colors.black.withValues(alpha: .55)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
+      canvas.drawPath(path, Paint()
+        ..style = PaintingStyle.stroke..strokeWidth = 7..strokeCap = StrokeCap.round
+        ..color = waveColor.withValues(alpha: .24)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5));
       canvas.drawPath(path, wavePaint);
+      canvas.drawPath(path.shift(const Offset(0, -1.2)), Paint()
+        ..style = PaintingStyle.stroke..strokeWidth = .8..strokeCap = StrokeCap.round
+        ..color = Colors.white.withValues(alpha: active ? .72 : .16));
     }
     if (style == 0 && active && bassPulse > 0) {
       final glow = Paint()..color = _liveColor(frame.bass, 3, alpha: (frame.bass * .22).clamp(0, .22).toDouble())..maskFilter = const MaskFilter.blur(BlurStyle.normal, 20);
