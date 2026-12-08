@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:io';
 import 'package:image_picker/image_picker.dart';
@@ -77,6 +78,68 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
   StreamSubscription<dynamic>? _visualizerSubscription;
   int? _lastAudioSessionId;
   final StreamController<_AudioFrame> _audioFrameController = StreamController<_AudioFrame>.broadcast();
+  Timer? _playbackSaveTimer;
+  bool _restoringPlayback = false;
+
+  void _schedulePlaybackSave() {
+    if (_restoringPlayback || _tracks.isEmpty) return;
+    _playbackSaveTimer?.cancel();
+    _playbackSaveTimer = Timer(const Duration(seconds: 2), () {
+      unawaited(_savePlaybackState());
+    });
+  }
+
+  Future<void> _savePlaybackState() async {
+    if (_restoringPlayback || _tracks.isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('falco_last_session', jsonEncode({
+        'tracks': _tracks.map((track) => {
+          'path': track.path, 'title': track.title, 'artist': track.artist,
+        }).toList(),
+        'index': _player.currentIndex ?? 0,
+        'positionMs': _player.position.inMilliseconds,
+        'wasPlaying': _player.playing,
+        'shuffle': _player.shuffleModeEnabled,
+        'loop': _player.loopMode.name,
+      }));
+    } catch (_) {}
+  }
+
+  Future<void> _restorePlaybackState() async {
+    _restoringPlayback = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('falco_last_session');
+      if (raw == null) return;
+      final data = jsonDecode(raw) as Map<String, dynamic>;
+      final saved = (data['tracks'] as List<dynamic>? ?? [])
+          .whereType<Map>()
+          .map((item) => _FalcoTrack(
+                path: item['path'] as String? ?? '',
+                title: item['title'] as String? ?? '',
+                artist: item['artist'] as String? ?? '',
+              ))
+          .where((track) => track.path.isNotEmpty && File(track.path).existsSync())
+          .toList();
+      if (saved.isEmpty) return;
+      final index = (data['index'] as num? ?? 0).toInt().clamp(0, saved.length - 1);
+      final position = Duration(milliseconds: (data['positionMs'] as num? ?? 0).toInt());
+      setState(() { _tracks..clear()..addAll(saved); });
+      await _player.setAudioSources(saved.map(_sourceFor).toList(),
+          initialIndex: index, initialPosition: position);
+      await _player.setShuffleModeEnabled(data['shuffle'] == true);
+      final loop = data['loop'] as String? ?? 'off';
+      await _player.setLoopMode(LoopMode.values.firstWhere(
+        (mode) => mode.name == loop, orElse: () => LoopMode.off));
+      if (data['wasPlaying'] == true) unawaited(_player.play());
+      if (mounted) setState(() {});
+    } catch (_) {
+      // Missing or inaccessible files must not prevent the app from opening.
+    } finally {
+      _restoringPlayback = false;
+    }
+  }
 
   Future<void> _loadCustomBackground() async {
     final prefs = await SharedPreferences.getInstance();
@@ -245,17 +308,6 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
     }
   }
 
-  Future<void> _enterPictureInPicture() async {
-    if (!Platform.isAndroid) return;
-    try {
-      await _falcoVisualizerMethods.invokeMethod<bool>('enterPip');
-    } on PlatformException catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('تعذر فتح المشغل العائم: ${e.message ?? e.code}')),
-      );
-    }
-  }
-
   Future<void> _requestNotificationPermission() async {
     if (!Platform.isAndroid) return;
     try {
@@ -381,9 +433,13 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
       }
     });
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadDeviceLibrary(requestPermission: true);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await _loadDeviceLibrary(requestPermission: true);
+      await _restorePlaybackState();
     });
+    _player.positionStream.listen((_) => _schedulePlaybackSave());
+    _player.currentIndexStream.listen((_) => _schedulePlaybackSave());
+    _player.playerStateStream.listen((_) => _schedulePlaybackSave());
     _player.shuffleModeEnabledStream.listen((value) {
       if (mounted) setState(() => _shuffle = value);
     });
@@ -399,6 +455,8 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
 
   @override
   void dispose() {
+    _playbackSaveTimer?.cancel();
+    unawaited(_savePlaybackState());
     _audioSessionSubscription?.cancel();
     _visualizerSubscription?.cancel();
     _audioFrameController.close();
@@ -879,13 +937,13 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
   }
 
   Future<void> _exitPlayer() async {
-    // Back from the player means Exit. Home and screen-lock lifecycle changes
-    // do not call this method, so playback continues in those situations.
+    // Back backgrounds the app without stopping or disposing the player/service.
+    await _savePlaybackState();
     try {
-      await _player.stop();
-      await _falcoVisualizerMethods.invokeMethod<void>('detach');
-    } catch (_) {}
-    await SystemNavigator.pop();
+      await _falcoVisualizerMethods.invokeMethod<void>('moveTaskToBack');
+    } catch (_) {
+      await SystemNavigator.pop();
+    }
   }
 
   Future<void> _togglePlay() async {
@@ -1028,7 +1086,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                       ),
                       child: Column(
                         children: [
-                          _Header(accent: gold, onThemes: _showThemes, onFloat: _enterPictureInPicture, onSettings: _showPermissionsSettings),
+                          _Header(accent: gold, onThemes: _showThemes, onSettings: _showPermissionsSettings),
                           SizedBox(height: compact ? 12 : 22),
                           Expanded(
                             child: Column(
@@ -1336,10 +1394,9 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.accent, required this.onThemes, required this.onFloat, required this.onSettings});
+  const _Header({required this.accent, required this.onThemes, required this.onSettings});
   final Color accent;
   final VoidCallback onThemes;
-  final VoidCallback onFloat;
   final VoidCallback onSettings;
 
   @override
@@ -1416,11 +1473,6 @@ class _Header extends StatelessWidget {
                 ),
               ],
             ),
-          ),
-          IconButton(
-            onPressed: onFloat,
-            tooltip: 'Floating player over other apps',
-            icon: Icon(Icons.picture_in_picture_alt_rounded, color: accent, size: 25),
           ),
           IconButton(
             onPressed: onThemes,
