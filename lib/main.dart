@@ -77,7 +77,6 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
   StreamSubscription<dynamic>? _visualizerSubscription;
   int? _lastAudioSessionId;
   final StreamController<_AudioFrame> _audioFrameController = StreamController<_AudioFrame>.broadcast();
-  _AudioFrame _audioFrame = _AudioFrame.silent();
 
   Future<void> _loadCustomBackground() async {
     final prefs = await SharedPreferences.getInstance();
@@ -229,7 +228,6 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
           mid: ((event['mid'] as num?)?.toDouble() ?? 0).clamp(0.0, 1.0),
           treble: ((event['treble'] as num?)?.toDouble() ?? 0).clamp(0.0, 1.0),
         );
-        _audioFrame = frame;
         _audioFrameController.add(frame);
       }
     }, onError: (_) {});
