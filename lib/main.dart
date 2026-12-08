@@ -1420,6 +1420,7 @@ class _ArtworkState extends State<_Artwork> with SingleTickerProviderStateMixin 
                   PopupMenuItem(value: 1, child: Text('Audio Bars / Equalizer')),
                   PopupMenuItem(value: 2, child: Text('Audio Waveforms')),
                   PopupMenuItem(value: 3, child: Text('Reacting Particles')),
+                  PopupMenuItem(value: 4, child: Text('SQUARE SPECTRUM – Large Bars')),
                 ],
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
@@ -1432,7 +1433,7 @@ class _ArtworkState extends State<_Artwork> with SingleTickerProviderStateMixin 
                     Icon(Icons.graphic_eq, color: widget.accent, size: 16),
                     const SizedBox(width: 5),
                     Text(
-                      const ['VINYL', 'BARS', 'WAVES', 'PARTICLES'][widget.style.clamp(0, 3).toInt()],
+                      const ['VINYL', 'BARS', 'WAVES', 'PARTICLES', 'SQUARE'][widget.style.clamp(0, 4).toInt()],
                       style: TextStyle(color: widget.accent, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 1),
                     ),
                     const Icon(Icons.arrow_drop_down, color: Colors.white70, size: 17),
@@ -1445,7 +1446,8 @@ class _ArtworkState extends State<_Artwork> with SingleTickerProviderStateMixin 
               child: Text('FALCO • ROYAL AUDIO',
                 style: TextStyle(color: widget.accent.withValues(alpha: .85), fontSize: 9, letterSpacing: 3, fontWeight: FontWeight.w700)),
             ),
-            Transform.rotate(
+            if (widget.style != 4)
+              Transform.rotate(
               angle: widget.style == 0 && _playing ? _motion.value * math.pi * 2 : 0,
               child: Container(
                 width: discSize,
@@ -1473,7 +1475,7 @@ class _ArtworkState extends State<_Artwork> with SingleTickerProviderStateMixin 
                   _SpectrumBars(frame: _frame, accent: widget.accent, active: _playing),
                 const SizedBox(height: 7),
                 Text(
-                  const ['SPINNING VINYL', 'AUDIO SPECTRUM', 'PULSE WAVEFORMS', 'PARTICLE FIELD'][widget.style.clamp(0, 3).toInt()],
+                  const ['SPINNING VINYL', 'AUDIO SPECTRUM', 'PULSE WAVEFORMS', 'PARTICLE FIELD', 'SQUARE SPECTRUM'][widget.style.clamp(0, 4).toInt()],
                   style: TextStyle(color: widget.accent, fontSize: 9, letterSpacing: 3.5, fontWeight: FontWeight.w700),
                 ),
               ]),
@@ -1532,6 +1534,56 @@ class _AudioVisualizerPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height * .48);
+    if (style == 4) {
+      final panelWidth = size.width * .88;
+      final panelHeight = math.min(panelWidth, size.height * .70);
+      final panel = Rect.fromCenter(center: center, width: panelWidth, height: panelHeight);
+      final radius = Radius.circular(math.min(panelWidth, panelHeight) * .075);
+      final panelPaint = Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF242018), Color(0xFF080808), Color(0xFF17130D)],
+        ).createShader(panel);
+      canvas.drawRRect(RRect.fromRectAndRadius(panel, radius), panelPaint);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(panel, radius),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.8
+          ..color = accent.withValues(alpha: .85),
+      );
+      final inner = panel.deflate(panelWidth * .045);
+      final gap = inner.width * .009;
+      final barWidth = (inner.width - gap * (thirtyBars - 1)) / thirtyBars;
+      final baseline = inner.bottom - inner.height * .08;
+      for (var i = 0; i < thirtyBars; i++) {
+        final energy = i < frame.bands.length ? frame.bands[i] : 0.0;
+        final height = active ? inner.height * (.035 + energy * .88) : inner.height * .035;
+        final barRect = Rect.fromLTWH(
+          inner.left + i * (barWidth + gap),
+          baseline - height,
+          barWidth,
+          height,
+        );
+        final hue = (28 + i * 9 + energy * 72 + phase * 12) % 360;
+        final barColor = active
+            ? HSVColor.fromAHSV(1, hue, .84, .72 + energy * .28).toColor()
+            : accent.withValues(alpha: .35);
+        final barPaint = Paint()
+          ..color = barColor
+          ..maskFilter = active && energy > .35 ? const MaskFilter.blur(BlurStyle.normal, 3) : null;
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(barRect, Radius.circular(barWidth * .45)),
+          barPaint,
+        );
+      }
+      final baselinePaint = Paint()
+        ..color = accent.withValues(alpha: .55)
+        ..strokeWidth = 1;
+      canvas.drawLine(Offset(inner.left, baseline + 3), Offset(inner.right, baseline + 3), baselinePaint);
+      return;
+    }
     final baseRadius = (math.min(size.width, size.height) * .36).toDouble();
     final bassPulse = active ? frame.bass * 24 : 0.0;
     if (style == 0 || style == 2) {
