@@ -23,4 +23,4 @@ flutter pub get
 flutter build apk --release
 ```
 
-GitHub Actions builds `app-release.apk` and stores it as a workflow artifact for testing. No web deployment is configured.
+GitHub Actions builds `app-release.apk` with release code/resource shrinking and stores it as a workflow artifact for testing. The workflow creates the required ProGuard rules file during the Android project setup. No web deployment is configured.
