@@ -71,13 +71,13 @@ jobs:
           # Fail loudly if upstream Gradle structure changes; never silently continue.
           source = gradle.read_text()
           if gradle.suffix == ".kts":
-              compile_pattern = r"(?m)^(\\s*compileSdk\\s*=\\s*)\\d+"
-              source, compile_count = re.subn(compile_pattern, r"\\g<1>35", source, count=1)
+              compile_pattern = r"(?m)^(\s*compileSdk\s*=\s*)\d+"
+              source, compile_count = re.subn(compile_pattern, r"\g<1>35", source, count=1)
               if compile_count == 0:
                   raise SystemExit("Could not find compileSdk declaration in plugin Gradle Kotlin file")
           else:
-              compile_pattern = r"(?m)^(\\s*compileSdkVersion\\s+)\\d+"
-              source, compile_count = re.subn(compile_pattern, r"\\g<1>35", source, count=1)
+              compile_pattern = r"(?m)^(\s*compileSdkVersion\s+)\d+"
+              source, compile_count = re.subn(compile_pattern, r"\g<1>35", source, count=1)
               if compile_count == 0:
                   raise SystemExit("Could not find compileSdkVersion declaration in plugin Gradle file")
           gradle.write_text(source)
@@ -85,17 +85,17 @@ jobs:
 
           source = gradle.read_text()
           if gradle.suffix == ".kts":
-              kotlin_pattern = r"kotlinOptions\\s*\\{[^}]*\\}"
+              kotlin_pattern = r"kotlinOptions\s*\{[^}]*\}"
               kotlin_value = 'kotlinOptions { jvmTarget = "11" }'
           else:
-              kotlin_pattern = r"kotlinOptions\\s*\\{[^}]*\\}"
+              kotlin_pattern = r"kotlinOptions\s*\{[^}]*\}"
               kotlin_value = "kotlinOptions { jvmTarget = '11' }"
           if re.search(kotlin_pattern, source):
               source = re.sub(kotlin_pattern, lambda _: kotlin_value, source, count=1)
           else:
               # Insert the Kotlin target inside the existing Android block.
-              android_pattern = r"(android\\s*\\{)"
-              source, kotlin_count = re.subn(android_pattern, lambda m: m.group(1) + "\\n    " + kotlin_value, source, count=1)
+              android_pattern = r"(android\s*\{)"
+              source, kotlin_count = re.subn(android_pattern, lambda m: m.group(1) + "\n    " + kotlin_value, source, count=1)
               if kotlin_count != 1:
                   raise SystemExit("Could not insert Kotlin JVM target into plugin Android block")
           gradle.write_text(source)
