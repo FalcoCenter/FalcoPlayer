@@ -2,7 +2,7 @@ name: Build FALCO PLAYER Android APK
 
 on:
   push:
-    branches: [rebuild-v2]
+    branches: [rebuild-v2, feature/visualizer-themes-eq-lockscreen]
   pull_request:
     branches: [rebuild-v2]
   workflow_dispatch:
