@@ -1294,7 +1294,7 @@ class _ArtworkState extends State<_Artwork> with SingleTickerProviderStateMixin 
                         Icon(Icons.graphic_eq, color: widget.accent, size: 16),
                         const SizedBox(width: 5),
                         Text(
-                          const ['VINYL', 'BARS', 'WAVES', 'PARTICLES'][widget.style.clamp(0, 3)],
+                          const ['VINYL', 'BARS', 'WAVES', 'PARTICLES'][widget.style.clamp(0, 3).toInt()],
                           style: TextStyle(color: widget.accent, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 1),
                         ),
                         const Icon(Icons.arrow_drop_down, color: Colors.white70, size: 17),
@@ -1406,7 +1406,7 @@ class _ArtworkState extends State<_Artwork> with SingleTickerProviderStateMixin 
                         ),
                       const SizedBox(height: 7),
                       Text(
-                        const ['SPINNING VINYL', 'AUDIO SPECTRUM', 'PULSE WAVEFORMS', 'PARTICLE FIELD'][widget.style.clamp(0, 3)],
+                        const ['SPINNING VINYL', 'AUDIO SPECTRUM', 'PULSE WAVEFORMS', 'PARTICLE FIELD'][widget.style.clamp(0, 3).toInt()],
                         style: TextStyle(
                           color: widget.accent,
                           fontSize: 9,
