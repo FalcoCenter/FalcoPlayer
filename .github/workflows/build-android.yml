@@ -361,6 +361,44 @@ jobs:
       - name: Build release APK
         run: flutter build apk --release
 
+      - name: Verify packaged Android media manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/falco-diagnostics
+          cp android/app/src/main/AndroidManifest.xml build/falco-diagnostics/generated-main-AndroidManifest.xml
+          cp android/app/src/main/kotlin/com/falcocenter/falco_player/MainActivity.kt build/falco-diagnostics/MainActivity.kt
+          flutter pub deps --style=compact > build/falco-diagnostics/flutter-dependencies.txt
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          if [ -z "$AAPT" ]; then
+            echo "Android aapt tool not found" >&2
+            exit 1
+          fi
+          "$AAPT" dump xmltree build/app/outputs/flutter-apk/app-release.apk AndroidManifest.xml > build/falco-diagnostics/packaged-manifest.txt
+          for required in \
+            "com.ryanheise.audioservice.AudioService" \
+            "com.ryanheise.audioservice.MediaButtonReceiver" \
+            "android.permission.FOREGROUND_SERVICE" \
+            "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" \
+            "android.permission.WAKE_LOCK"; do
+            if ! grep -Fq "$required" build/falco-diagnostics/packaged-manifest.txt; then
+              echo "Missing required packaged Android manifest entry: $required" >&2
+              exit 1
+            fi
+            echo "Verified packaged manifest entry: $required"
+          done
+          grep -F "POST_NOTIFICATIONS" build/falco-diagnostics/packaged-manifest.txt || true
+          grep -F "AudioServiceActivity" build/falco-diagnostics/packaged-manifest.txt || true
+          echo "Packaged manifest verification completed."
+
+      - name: Upload Android diagnostics
+        uses: actions/upload-artifact@v4
+        with:
+          name: falco-player-android-diagnostics
+          path: build/falco-diagnostics/
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
