@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:io';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
@@ -83,9 +84,14 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
         maxWidth: 1800,
       );
       if (image == null) return;
+      final directory = await getApplicationDocumentsDirectory();
+      final extension = image.path.contains('.') ? image.path.split('.').last : 'jpg';
+      final saved = await File(image.path).copy(
+        '${directory.path}/falco_theme_background.$extension',
+      );
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('custom_theme_background', image.path);
-      if (mounted) setState(() => _customBackgroundPath = image.path);
+      await prefs.setString('custom_theme_background', saved.path);
+      if (mounted) setState(() => _customBackgroundPath = saved.path);
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('تعذر اختيار الخلفية: $e')),
