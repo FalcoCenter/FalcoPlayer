@@ -75,6 +75,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
   final ImagePicker _imagePicker = ImagePicker();
   StreamSubscription<int?>? _audioSessionSubscription;
   StreamSubscription<dynamic>? _visualizerSubscription;
+  int? _lastAudioSessionId;
   final StreamController<_AudioFrame> _audioFrameController = StreamController<_AudioFrame>.broadcast();
   _AudioFrame _audioFrame = _AudioFrame.silent();
 
@@ -181,12 +182,21 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
     if (!Platform.isAndroid) return;
     try {
       final status = await Permission.microphone.status;
-      if (!status.isGranted) {
-        await Permission.microphone.request();
+      final result = status.isGranted ? status : await Permission.microphone.request();
+      if (result.isGranted && _lastAudioSessionId != null) {
+        _attachVisualizer(_lastAudioSessionId!);
+      } else if (!result.isGranted && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('لتحليل ترددات صوت المشغل، اسمح بإذن الصوت. لن يتم تسجيل صوت الميكروفون.')),
+        );
       }
     } catch (_) {
-      // Audio capture permission is required by Android's Visualizer API.
+      // Android's playback Visualizer requires the RECORD_AUDIO runtime permission.
     }
+  }
+
+  void _attachVisualizer(int sessionId) {
+    _falcoVisualizerMethods.invokeMethod<void>('attach', {'sessionId': sessionId}).catchError((_) {});
   }
 
   Future<void> _requestNotificationPermission() async {
@@ -207,11 +217,6 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
     _loadCustomBackground();
     _requestNotificationPermission();
     _requestAudioAnalysisPermission();
-    _audioSessionSubscription = _player.androidAudioSessionIdStream.listen((sessionId) {
-      if (sessionId != null) {
-        _falcoVisualizerMethods.invokeMethod<void>('attach', {'sessionId': sessionId}).catchError((_) {});
-      }
-    });
     _visualizerSubscription = _falcoVisualizerEvents.receiveBroadcastStream().listen((event) {
       if (event is Map) {
         final rawBands = event['bands'];
@@ -228,6 +233,10 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
         _audioFrameController.add(frame);
       }
     }, onError: (_) {});
+    _audioSessionSubscription = _player.androidAudioSessionIdStream.listen((sessionId) {
+      _lastAudioSessionId = sessionId;
+      if (sessionId != null) _attachVisualizer(sessionId);
+    });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadDeviceLibrary(requestPermission: true);
