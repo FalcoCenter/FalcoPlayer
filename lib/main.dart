@@ -414,6 +414,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
     var mediaGranted = await _audioQuery.permissionsStatus();
     var notificationGranted = await Permission.notification.isGranted;
     var microphoneGranted = await Permission.microphone.isGranted;
+    var overlayGranted = await Permission.systemAlertWindow.isGranted;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -425,11 +426,24 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
             final media = await _audioQuery.permissionsStatus();
             final notifications = await Permission.notification.isGranted;
             final microphone = await Permission.microphone.isGranted;
+            final overlay = await Permission.systemAlertWindow.isGranted;
             setSheetState(() {
               mediaGranted = media;
               notificationGranted = notifications;
               microphoneGranted = microphone;
+              overlayGranted = overlay;
             });
+          }
+
+          Future<void> grantOverlay() async {
+            try {
+              if (!await Permission.systemAlertWindow.isGranted) {
+                await Permission.systemAlertWindow.request();
+              }
+            } catch (_) {
+              // Android opens a dedicated system settings screen for this special access.
+            }
+            await refresh();
           }
 
           Future<void> grantRequired() async {
@@ -472,6 +486,20 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                   permissionRow('ملفات الموسيقى', 'قراءة الأغاني والمجلدات من الهاتف', mediaGranted, Icons.library_music_rounded),
                   permissionRow('تحليل الصوت المباشر', 'إذن الميكروفون الذي يتطلبه Android لتحليل FFT والـ Bass', microphoneGranted, Icons.graphic_eq_rounded),
                   permissionRow('إشعارات المشغل', 'إظهار إشعار حالة التشغيل عند الحاجة', notificationGranted, Icons.notifications_active_rounded),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.picture_in_picture_alt_rounded, color: gold),
+                    title: Text(falcoText('الظهور فوق التطبيقات الأخرى', 'Display over other apps'),
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                    subtitle: Text(falcoText(
+                      'إذن اختياري للنوافذ العائمة؛ لا يتحكم وحده في أزرار شاشة القفل.',
+                      'Optional access for floating windows; it does not control lock-screen media buttons.'),
+                      style: const TextStyle(color: muted, fontSize: 11)),
+                    trailing: Icon(
+                      overlayGranted ? Icons.check_circle_rounded : Icons.error_outline_rounded,
+                      color: overlayGranted ? Colors.greenAccent : Colors.orangeAccent),
+                    onTap: grantOverlay,
+                  ),
                   const SizedBox(height: 12),
                   FilledButton.icon(
                     onPressed: grantRequired,
